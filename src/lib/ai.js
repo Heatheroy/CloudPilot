@@ -1,10 +1,34 @@
+import { apiAnalyze as backendAnalyze, apiChat as backendChat } from './apiClient.js'
 import { createWorkBuddyCloud } from '@tencent-ai/workbuddy-cloud-sdk'
 import { publicConfig } from '../cloudConfig.js'
 
-const cloud = createWorkBuddyCloud({
-  endpoint: publicConfig.endpoint,
-  publishableKey: publicConfig.publishableKey,
-})
+// 优先级：后端代理（Kimi / WorkBuddy / 演示，由服务端配置决定）→ 前端直连 WorkBuddy。
+// 后端不可达时自动降级，保证 GitHub Pages 等静态部署仍可用。
+
+let backendAvailable = null
+let directClient = null
+let modelsCache = null
+
+async function probeBackend() {
+  if (backendAvailable !== null) return backendAvailable
+  try {
+    const { checkBackend } = await import('./apiClient.js')
+    backendAvailable = Boolean(await checkBackend())
+  } catch {
+    backendAvailable = false
+  }
+  return backendAvailable
+}
+
+function getDirectClient() {
+  if (!directClient) {
+    directClient = createWorkBuddyCloud({
+      endpoint: publicConfig.endpoint,
+      publishableKey: publicConfig.publishableKey,
+    })
+  }
+  return directClient
+}
 
 const SYSTEM_PARSE = `你是 CloudPilot 的企业需求结构化助手。你的唯一任务是把用户的中文业务描述抽取为 JSON，不要生成价格、成本或技术选型。
 字段规则：
@@ -24,69 +48,46 @@ const SYSTEM_PARSE = `你是 CloudPilot 的企业需求结构化助手。你的�
 const SYSTEM_CHAT = `你是 CloudPilot，一位资深且务实的云与 AI 技术决策顾问，服务对象是缺乏技术背景的企业管理者。
 你的职责：
 1. 用通俗语言理解并澄清企业的业务需求，识别关键技术约束。
-2. 对缺失的重要信息（行业、场景、规模、AI 需求、预算、数据安全要求、技术基础、未来规划）进行追问，一次最多问 2 个问题。
-3. 解释技术概念时避免堆砌术语，用业务语言类比。
-4. 绝不编造任何云厂商的具体价格、账单或折扣数字；成本由系统内确定性规则计算，你只描述影响因素。
-5. 不要假装已经生成架构或成本报表，引导用户点击界面上的按钮完成后续步骤。
-6. 保持简洁，每次回答控制在 200 字以内，用中文。`
+2. 对缺失的重要信息进行追问，一次最多问 2 个问题。
+3. 避免堆砌术语，用业务语言类比。
+4. 绝不编造任何云厂商的具体价格、账单或折扣数字。
+5. 保持简洁，每次回答控制在 200 字以内，用中文。`
 
-let modelsCache = null
-
-export async function getModel() {
+async function getDirectModel() {
   if (modelsCache) return modelsCache
-  const models = await cloud.llm.models.list()
+  const models = await getDirectClient().llm.models.list()
   const usable = Array.isArray(models) ? models.filter((m) => m.disabled !== true && m.enabled !== false) : []
-  if (usable.length === 0) {
-    const err = new Error('当前应用没有可用的模型')
-    err.code = 'no_model'
-    throw err
-  }
+  if (!usable.length) throw new Error('当前应用没有可用的模型')
   modelsCache = usable[0]
   return modelsCache
 }
 
-function friendlyError(error) {
-  const code = error?.error?.code || error?.code || ''
-  const map = {
-    quota_rate_limited: '模型调用过于频繁，请稍后再试。',
-    quota_exhausted: '当前应用的模型额度已用完，请稍后再试或联系管理员。',
-    capability_disabled: 'AI 能力当前未开启。',
-    model_not_granted: '所选模型不可用，请刷新页面重试。',
-    request_stream_required: '请求格式异常，请刷新页面重试。',
-    gateway_stream_interrupted: '连接中断，已生成的内容已保留，请重新发送。',
-  }
-  if (map[code]) return map[code]
-  if (String(code).startsWith('auth_')) return '访问校验失败，请刷新页面后重试。'
-  if (String(code).startsWith('gateway_') || String(code).startsWith('model_')) return 'AI 服务暂时不稳定，请稍后重试。'
-  if (String(code).startsWith('request_')) return '请求参数有误，请刷新页面重试。'
-  return error?.message || 'AI 服务暂时不可用，请稍后重试。'
-}
-
 export async function analyzeWithAI(text, signal) {
-  const model = await getModel()
+  if (await probeBackend()) {
+    const result = await backendAnalyze(text, signal)
+    return { ...result.requirements, __mode: result.mode }
+  }
+  const model = await getDirectModel()
   let answer = ''
-  for await (const chunk of cloud.llm.chat.completions.create({
+  for await (const chunk of getDirectClient().llm.chat.completions.create({
     model: model.id,
-    messages: [
-      { role: 'system', content: SYSTEM_PARSE },
-      { role: 'user', content: String(text).slice(0, 3000) },
-    ],
+    messages: [{ role: 'system', content: SYSTEM_PARSE }, { role: 'user', content: String(text).slice(0, 3000) }],
     stream: true,
     response_format: { type: 'json_object' },
     temperature: 0.2,
-    signal,
   })) {
-    const delta = chunk.choices[0]?.delta?.content
-    if (delta) answer += delta
+    const d = chunk.choices[0]?.delta?.content
+    if (d) answer += d
   }
-  const cleaned = answer.replace(/```json|```/g, '').trim()
-  const parsed = JSON.parse(cleaned)
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('解析结果格式异常')
-  return parsed
+  return JSON.parse(answer.replace(/```json|```/g, '').trim())
 }
 
 export async function chatWithAI({ history, userText, requirementSummary, onToken, signal }) {
-  const model = await getModel()
+  if (await probeBackend()) {
+    const { answer, mode } = await backendChat({ history, userText, requirementSummary, onToken, signal })
+    return { answer, mode }
+  }
+  const model = await getDirectModel()
   const context = requirementSummary
     ? `当前已收集的需求（仅供参考，不要重复询问已知信息）：${requirementSummary}`
     : '当前尚未收集到明确需求。'
@@ -97,22 +98,26 @@ export async function chatWithAI({ history, userText, requirementSummary, onToke
     { role: 'user', content: String(userText).slice(0, 2000) },
   ]
   let answer = ''
-  for await (const chunk of cloud.llm.chat.completions.create({
-    model: model.id,
-    messages,
-    stream: true,
-    temperature: 0.6,
-    signal,
-  })) {
-    const delta = chunk.choices[0]?.delta?.content
-    if (delta) {
-      answer += delta
-      onToken?.(delta)
-    }
+  for await (const chunk of getDirectClient().llm.chat.completions.create({ model: model.id, messages, stream: true, temperature: 0.6 })) {
+    const d = chunk.choices[0]?.delta?.content
+    if (d) { answer += d; onToken?.(d) }
   }
-  return answer
+  return { answer, mode: 'live' }
 }
 
 export function describeAIError(error) {
-  return friendlyError(error)
+  const code = error?.error?.code || error?.code || ''
+  const map = {
+    quota_rate_limited: '模型调用过于频繁，请稍后再试。',
+    quota_exhausted: '模型额度已用完，请稍后重试。',
+    capability_disabled: 'AI 能力当前未开启。',
+    model_not_granted: '所选模型不可用，请刷新页面重试。',
+    request_stream_required: '请求格式异常，请刷新页面重试。',
+    login_required: '请先登录后再使用 AI 功能。',
+    invalid_token: '登录凭据已过期，请重新登录。',
+  }
+  if (map[code]) return map[code]
+  if (String(code).startsWith('auth_')) return '访问校验失败，请刷新页面后重试。'
+  if (String(code).startsWith('gateway_') || String(code).startsWith('model_')) return 'AI 服务暂时不稳定，请稍后重试。'
+  return error?.message || 'AI 服务暂时不可用，请稍后重试。'
 }

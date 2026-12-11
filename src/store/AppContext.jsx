@@ -87,8 +87,10 @@ export function AppProvider({ children }) {
     abortRef.current = controller
     try {
       const parsed = await analyzeWithAI(text, controller.signal)
+      const aiMode = parsed.__mode || 'live'
       const clean = {}
       Object.keys(parsed).forEach((k) => {
+        if (k === '__mode') return
         const v = parsed[k]
         if (v === null || v === undefined || v === '') return
         if (k === 'mau' || k === 'budget' || k === 'peakFactor') {
@@ -103,7 +105,9 @@ export function AppProvider({ children }) {
         }
       })
       patchRequirements({ ...clean, description: text })
-      setAiStatus({ enabled: true, mode: '实时 AI', detail: '已用模型理解你的业务描述' })
+      setAiStatus(aiMode === 'demo'
+        ? { enabled: false, mode: '演示模式', detail: '后端使用演示 AI 适配器，需求解析仍由规则真实完成。' }
+        : { enabled: true, mode: '实时 AI', detail: '已用模型理解你的业务描述' })
       return { ok: true, parsed: clean, local }
     } catch (error) {
       if (error?.name === 'AbortError') return { ok: false, aborted: true }
@@ -141,9 +145,13 @@ export function AppProvider({ children }) {
 
     try {
       const history = messages.filter((m) => m.content).slice(-8)
-      const answer = await chatWithAI({ history, userText, requirementSummary: summary, onToken: append, signal: controller.signal })
+      const result = await chatWithAI({ history, userText, requirementSummary: summary, onToken: append, signal: controller.signal })
+      const answer = typeof result === 'string' ? result : result?.answer
       if (!answer) throw new Error('empty reply')
-      setAiStatus((s) => (s.detail === '已连接平台内置模型' ? s : { enabled: true, mode: '实时 AI', detail: '已连接平台内置模型' }))
+      const mode = typeof result === 'string' ? 'live' : result?.mode
+      setAiStatus(mode === 'demo'
+        ? { enabled: false, mode: '演示模式', detail: '后端当前为演示 AI 适配器，回答由本地规则生成。' }
+        : { enabled: true, mode: '实时 AI', detail: '已连接真实模型服务' })
     } catch (error) {
       if (error?.name === 'AbortError') return
       setMessages((prev) => prev.map((m) => {

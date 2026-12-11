@@ -1,11 +1,32 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useApp } from '../store/AppContext.jsx'
 import { Icon } from '../components/Icons.jsx'
 import { Card, Badge, Disclaimer, EmptyState } from '../components/UI.jsx'
 import { LAYERS } from '../lib/catalog.js'
+import { api } from '../lib/apiClient.js'
 
 export default function Report() {
-  const { report, effectiveRequirements: req, diagnosis, services, architecture, cost, setPage, vendor } = useApp()
+  const { report, requirements, effectiveRequirements: req, diagnosis, services, architecture, cost, setPage, vendor, mode, activeCase } = useApp()
+  const [saveState, setSaveState] = useState('idle')
+
+  const saveProject = async () => {
+    setSaveState('saving')
+    try {
+      await api.saveProject({
+        title: report.vendor?.name ? `${report.vendor.name} · ${report.modeLabel}方案` : 'CloudPilot 方案',
+        requirements,
+        mode,
+        vendor,
+        activeCase,
+        savedAt: new Date().toISOString(),
+      })
+      setSaveState('saved')
+      setTimeout(() => setSaveState('idle'), 2500)
+    } catch {
+      setSaveState('error')
+      setTimeout(() => setSaveState('idle'), 3000)
+    }
+  }
 
   if (!req.description && !req.industry) {
     return (
@@ -28,6 +49,10 @@ export default function Report() {
         </div>
         <div className="heading-actions">
           <button className="btn btn-secondary" onClick={() => setPage('overview')}><Icon name="ArrowLeft" size={16} /> 返回方案</button>
+          <button className="btn btn-secondary" onClick={saveProject} disabled={saveState === 'saving'}>
+            <Icon name={saveState === 'saved' ? 'CircleCheck' : 'CloudUpload'} size={16} />
+            {saveState === 'saving' ? '保存中…' : saveState === 'saved' ? '已保存到云端' : saveState === 'error' ? '保存失败' : '保存到云端'}
+          </button>
           <button className="btn btn-primary" onClick={() => window.print()}><Icon name="Printer" size={16} /> 打印 / 导出 PDF</button>
         </div>
       </div>

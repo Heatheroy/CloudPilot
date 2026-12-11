@@ -46,11 +46,15 @@ export function parseTextLocally(text = '') {
   const size = SIZE_KEYWORDS.find(([, words]) => words.some((w) => lower.includes(w)))
   if (size) result.companySize = size[0]
 
+  // 支持「10万月活」「月活用户 10 万」「100000 mau」等写法
   const mauMatch = lower.match(/([\d,.]+)\s*(万|千)?\s*(月活|用户|mau|注册用户)/)
+    || lower.match(/(月活|用户|mau)[^\d]{0,6}([\d,.]+)\s*(万|千)?/)
   if (mauMatch) {
-    let n = parseFloat(mauMatch[1].replace(/,/g, ''))
-    if (mauMatch[2] === '万') n *= 10000
-    if (mauMatch[2] === '千') n *= 1000
+    const numGroup = mauMatch[1] && /\d/.test(mauMatch[1]) ? mauMatch[1] : mauMatch[2]
+    const unitGroup = mauMatch[1] && /\d/.test(mauMatch[1]) ? mauMatch[2] : mauMatch[3]
+    let n = parseFloat(String(numGroup).replace(/,/g, ''))
+    if (unitGroup === '万') n *= 10000
+    if (unitGroup === '千') n *= 1000
     if (Number.isFinite(n) && n > 0) result.mau = Math.round(n)
   }
 

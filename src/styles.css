@@ -461,6 +461,10 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height:
 .report-footer { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 10px; }
 .report-footer-line { text-align: center; font-size: 10.5px; color: var(--muted-2); margin-top: 16px; }
 
+.auth-bar { position: fixed; top: 12px; right: 20px; z-index: 50; display: flex; align-items: center; gap: 7px; background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 7px 14px; box-shadow: var(--shadow); font-size: 12px; }
+.auth-bar a, .auth-bar button { color: var(--blue); text-decoration: none; font-weight: 600; border: 0; background: transparent; cursor: pointer; padding: 0; }
+.auth-bar-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+
 /* ---------------- responsive ---------------- */
 @media (max-width: 1200px) {
   .stat-grid { grid-template-columns: repeat(2, 1fr); }
