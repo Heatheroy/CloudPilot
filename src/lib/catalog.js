@@ -104,6 +104,8 @@ export const VENDORS = [
 
 export const AI_CAPABILITY_LIBRARY = {
   'AI 智能客服': { id: 'chatbot', label: 'AI 智能客服', unit: '对话', perUserMonthly: 0.6, tokensPerCall: 1600, icon: 'Bot' },
+  'AI 选品': {id:'sourcing',label:'AI 选品',unit:'候选商品分析',perUserMonthly:0.1,tokensPerCall:3200,icon:'ShoppingBag'},
+  '广告投放优化': {id:'ads',label:'广告投放优化',unit:'投放分析',perUserMonthly:0.04,tokensPerCall:2500,icon:'ChartColumn'},
   '商品个性化推荐': { id: 'recommend', label: '商品推荐', unit: '推荐请求', perUserMonthly: 2.2, tokensPerCall: 320, icon: 'Sparkles' },
   '企业内部 AI 知识库': { id: 'knowledge', label: '企业知识库', unit: '问答', perUserMonthly: 4, tokensPerCall: 2200, icon: 'BookOpen' },
   '设备数据智能分析': { id: 'analytics', label: '设备智能分析', unit: '分析任务', perUserMonthly: 0.8, tokensPerCall: 2600, icon: 'ChartNoAxesCombined' },

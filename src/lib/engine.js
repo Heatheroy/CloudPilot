@@ -1,3 +1,7 @@
+import {amounts as extractAmounts} from './amounts.js'
+import { route } from './journey.js'
+import {volumes} from './volumes.js'
+import { extraKeys } from './extras.js'
 import { AI_CAPABILITY_LIBRARY, PRICE_BASIS, VENDOR_PRICES, VENDORS } from './catalog.js'
 
 /* ------------------------------------------------------------------ *
@@ -17,9 +21,9 @@ const INDUSTRY_KEYWORDS = [
 const AI_KEYWORDS = Object.entries(AI_CAPABILITY_LIBRARY).map(([label, meta]) => [label, meta.id])
 
 const SIZE_KEYWORDS = [
-  ['初创团队（< 50 人）', ['初创', '创业', '几个', '10 人', '20 人']],
-  ['中小企业（50-500 人）', ['中小', '100 人', '200 人', '500 人']],
-  ['中型企业（500-2000 人）', ['集团', '中型', '1000 人']],
+  ['初创团队（< 50 人）', ['初创', '创业', '几个']],
+  ['中小企业（50-500 人）', ['中小']],
+  ['中型企业（500-2000 人）', ['集团', '中型']],
 ]
 
 export function parseTextLocally(text = '') {
@@ -32,23 +36,27 @@ export function parseTextLocally(text = '') {
   const needs = AI_KEYWORDS.filter(([, id]) => {
     const words = {
       chatbot: ['客服', '对话', '咨询'],
-      recommend: ['推荐', '个性化', '转化'],
+      sourcing:['选品','选款'],ads:['投流','广告投放','投放优化'],
+      recommend: ['商品推荐', '个性化推荐', '推荐系统', '个性化商品', '商品个性化推荐'],
       knowledge: ['知识库', '文档问答', '内部知识'],
-      analytics: ['设备数据', '智能分析', '预测', '数据分析'],
+      analytics: ['设备数据', '设备分析', '设备故障预测', '预测性维护', '产线分析'],
       llm: ['大模型', 'llm', 'gpt', '答疑'],
       rag: ['知识库问答', 'rag', '检索增强'],
-      asr: ['语音', '口语', 'asr', '识别'],
+      asr: ['语音', '口语', 'asr', '录音转写'],
     }[id] || []
     return words.some((w) => lower.includes(w))
   }).map(([label]) => label)
-  if (needs.length) result.aiNeeds = Array.from(new Set(needs))
+  if (needs.length) result.aiNeeds = needs.filter(n => !(n === '企业内部 AI 知识库' && needs.includes('知识库问答')))
+  if (/不需要\s*ai|暂不(上|用)\s*ai|只上云/.test(lower)) result.aiNeeds = []
 
   const size = SIZE_KEYWORDS.find(([, words]) => words.some((w) => lower.includes(w)))
   if (size) result.companySize = size[0]
 
   // 支持「10万月活」「月活用户 10 万」「100000 mau」等写法
-  const mauMatch = lower.match(/([\d,.]+)\s*(万|千)?\s*(月活|用户|mau|注册用户)/)
-    || lower.match(/(月活|用户|mau)[^\d]{0,6}([\d,.]+)\s*(万|千)?/)
+  const mauMatch = lower.match(/(月活|mau)(?:跃)?(?:用户)?[数约为有是达近：: ]*([\d,.]+)\s*(万|千)?/)
+    || lower.match(/([\d,.]+)\s*(万|千)?\s*(月活|mau)/)
+    || lower.match(/([\d,.]+)\s*(万|千)?\s*(?:名|个)?用户/)
+    || lower.match(/(用户)[数约为有是达近：: ]*([\d,.]+)\s*(万|千)?/)
   if (mauMatch) {
     const numGroup = mauMatch[1] && /\d/.test(mauMatch[1]) ? mauMatch[1] : mauMatch[2]
     const unitGroup = mauMatch[1] && /\d/.test(mauMatch[1]) ? mauMatch[2] : mauMatch[3]
@@ -61,30 +69,22 @@ export function parseTextLocally(text = '') {
   const employeeMatch = lower.match(/([\d,.]+)\s*(人|名员工|员工)/)
   if (employeeMatch && !/月活|用户/.test(lower.slice(Math.max(0, employeeMatch.index - 6), employeeMatch.index))) {
     const n = parseFloat(employeeMatch[1].replace(/,/g, ''))
-    if (Number.isFinite(n) && n > 0 && n <= 100000) result.employees = Math.round(n)
+    if (Number.isFinite(n) && n > 0 && n <= 100000) result.companySize = Math.round(n) + ' 人'
   }
 
-  const budgetMatch = lower.match(/(预算|每月|月预算)[^\d]{0,6}([\d,.]+)\s*(万|千|元)?/)
-  let budget = null
-  if (budgetMatch) {
-    budget = parseFloat(budgetMatch[2].replace(/,/g, ''))
-    if (budgetMatch[3] === '万') budget *= 10000
-    if (budgetMatch[3] === '千') budget *= 1000
-  } else {
-    const plain = lower.match(/(\d[\d,.]*)\s*元\s*\/?\s*(月)?/)
-    if (plain) budget = parseFloat(plain[1].replace(/,/g, ''))
-  }
-  if (Number.isFinite(budget) && budget > 0) result.budget = Math.round(budget)
+  const {monthly,pending}=extractAmounts(text)
+  if(monthly||pending)result.budget=monthly||pending
 
   const peakMatch = lower.match(/(\d+(?:\.\d+)?)\s*倍/)
-  if (peakMatch) result.peakFactor = Math.min(10, Math.max(1, parseFloat(peakMatch[1])))
+  if (peakMatch && /峰值|流量|高峰/.test(text)) result.peakFactor = Math.min(10, Math.max(1, parseFloat(peakMatch[1])))
 
-  if (/数据不出|私有化|内网|隐私|合规|等保|安全要求高|本地部署/.test(lower)) result.dataSecurity = 'high'
+  if (/数据不出|私有化|内网|隐私|合规|等保|数据安全|安全要求高|本地部署/.test(lower)) result.dataSecurity = 'high'
   if (/从零|没有技术|没有运维|技术力量薄弱|非技术/.test(lower)) result.techBase = '从零开始，技术团队薄弱'
-  if (/已有|现有系统|单体应用|已部署/.test(lower)) result.techBase = '已有基础系统'
+  const system = text.split(/[，。；]/).find(part=>/shopify|woocommerce|单体应用|ERP|MES|CRM|自研系统|自建站|excel/i.test(part))
+  if (system) result.techBase = system.slice(0,300)
   if (/增长|扩展|未来|半年|明年/.test(lower)) result.growth = '存在明确的中期扩展计划'
 
-  if (lower.includes('场景')) result.scenario = text.slice(0, 160)
+  if (industry || needs.length || lower.includes('场景')) result.scenario = text.slice(0, 160)
   result.description = text
   return result
 }
@@ -96,10 +96,10 @@ export function diagnose(req) {
   if (req.peakFactor >= 3) constraints.push({ level: 'high', text: `流量峰值约为日常 ${req.peakFactor} 倍，需具备弹性伸缩与缓存能力` })
   if (req.dataSecurity === 'high') constraints.push({ level: 'high', text: '数据安全与隐私要求高，需网络隔离、访问控制与审计' })
   if (/薄弱|从零|非技术/.test(req.techBase || '')) constraints.push({ level: 'medium', text: '缺乏专业技术团队，方案需优先选择托管服务、降低运维复杂度' })
-  if (req.aiNeeds?.length >= 2) constraints.push({ level: 'medium', text: `同时需要 ${req.aiNeeds.length} 类 AI 能力，建议分阶段接入以控制成本` })
+  if (req.aiNeeds?.length >= 2) constraints.push({ level: 'medium', text: `涉及 ${req.aiNeeds.length} 类 AI 能力，需分别核实数据权限、业务量与验收指标` })
   if (req.budget && req.budget < 8000 && req.mau > 50000) constraints.push({ level: 'medium', text: '预算相对业务规模偏紧，需优先采用经济型方案与按量付费' })
-  if (req.budget && req.budget >= 20000) constraints.push({ level: 'low', text: '预算较为充裕，可考虑引入高可用与更完善的合规能力' })
-  if (req.mau >= 100000) constraints.push({ level: 'medium', text: '用户规模较大，数据库与 CDN 将成为主要成本项' })
+
+  if (req.mau >= 100000) constraints.push({ level: 'medium', text: '用户规模较大，需按实测并发、数据量与流量校准成本' })
   if (req.growth) constraints.push({ level: 'low', text: '存在中期增长计划，架构需保留水平扩展空间' })
 
   const checks = [
@@ -114,7 +114,7 @@ export function diagnose(req) {
   ]
   checks.forEach(([key, label]) => {
     const v = req[key]
-    if (v === '' || v == null || (Array.isArray(v) && v.length === 0)) missing.push({ key, label })
+    if (v === 0 || v === '' || v == null || (Array.isArray(v) && v.length === 0)) missing.push({ key, label })
   })
 
   const filled = checks.length - missing.length
@@ -122,8 +122,12 @@ export function diagnose(req) {
 
   const summaryParts = []
   if (req.industry) summaryParts.push(req.industry)
+  if (!req.scenario && req.description) summaryParts.push(req.description.slice(0,160))
   if (req.scenario) summaryParts.push(req.scenario)
-  if (req.userScale) summaryParts.push(req.userScale)
+  if (req.companySize) summaryParts.push(req.companySize)
+  if (req.mau) summaryParts.push(`月活 ${req.mau.toLocaleString('zh-CN')} 人，峰值 ${req.peakFactor} 倍`)
+  if (req.techBase) summaryParts.push(req.techBase)
+  if (req.growth) summaryParts.push(req.growth)
   if (req.aiNeeds?.length) summaryParts.push(`需要 ${req.aiNeeds.join('、')}`)
   if (req.budget) summaryParts.push(`月预算约 ¥${req.budget.toLocaleString('zh-CN')}`)
 
@@ -141,9 +145,9 @@ export function diagnose(req) {
  * ------------------------------------------------------------------ */
 
 const MODE_META = {
-  economy: { label: '经济型', size: '2c4g', countFactor: 1, ha: false, dbFactor: 1, cache: false, waf: false, vector: false, desc: '优先控制成本，使用基础规格与按量付费' },
-  balanced: { label: '均衡型', size: '4c8g', countFactor: 1.45, ha: true, dbFactor: 1.5, cache: true, waf: true, vector: true, desc: '成本与性能平衡，具备高可用与基础安全' },
-  growth: { label: '成长型', size: '8c16g', countFactor: 2.1, ha: true, dbFactor: 2.2, cache: true, waf: true, vector: true, desc: '预留扩展空间，面向未来增长与更高可用' },
+  economy: { label: '经济型', size: '2c4g', ha: false, dbFactor: 1, cache: false, waf: false, vector: false, desc: '优先控制成本，使用基础规格与按量付费' },
+  balanced: { label: '均衡型', size: '4c8g', ha: true, dbFactor: 1.5, cache: true, waf: true, vector: true, desc: '成本与性能平衡，具备高可用与基础安全' },
+  growth: { label: '成长型', size: '8c16g', ha: true, dbFactor: 2.2, cache: true, waf: true, vector: true, desc: '预留扩展空间，面向未来增长与更高可用' },
 }
 
 export function getModeMeta(mode) {
@@ -151,6 +155,10 @@ export function getModeMeta(mode) {
 }
 
 function vendorNames(vendor) {
+  if (!['aliyun','tencent'].includes(vendor)) return {
+    compute:'应用算力',db:'托管数据库',storage:'对象存储',cdn:'CDN',lb:'负载均衡',gw:'API 网关',
+    redis:'缓存',vector:'向量检索',waf:'Web 应用防火墙',asr:'语音识别',llm:'模型 API',
+  }
   return vendor === 'aliyun'
     ? { compute: '云服务器 ECS', db: '云数据库 RDS MySQL', storage: '对象存储 OSS', cdn: 'CDN', lb: '负载均衡 SLB', gw: 'API 网关', redis: '云数据库 Redis', vector: '向量检索服务', waf: 'Web 应用防火墙', asr: '语音识别', llm: '百炼大模型平台' }
     : { compute: '云服务器 CVM', db: '云数据库 MySQL', storage: '对象存储 COS', cdn: '内容分发网络 CDN', lb: '负载均衡 CLB', gw: 'API 网关', redis: '云数据库 Redis', vector: '向量数据库', waf: 'Web 应用防火墙', asr: '语音识别 ASR', llm: '混元大模型 / TI 平台' }
@@ -161,6 +169,8 @@ export function recommendServices(req, mode = 'balanced', vendor = 'aliyun') {
   const n = vendorNames(vendor)
   const aiNeeds = req.aiNeeds || []
   const hasAI = aiNeeds.length > 0
+  const blueprint=route({...req,aiNeeds})
+  const {design}=blueprint
   const needRag = aiNeeds.some((a) => /知识库|rag/i.test(a))
   const needAsr = aiNeeds.some((a) => /语音|asr/i.test(a))
   const needAnalytics = aiNeeds.some((a) => /分析|设备/i.test(a))
@@ -187,11 +197,22 @@ export function recommendServices(req, mode = 'balanced', vendor = 'aliyun') {
 
   add({
     id: 'compute', layer: 'app', name: `${n.compute}（${meta.size}）`,
-    why: `承载业务逻辑与接口服务，按 ${meta.size} 规格与峰值倍数配置 ${meta.countFactor} 系数。`,
+    why: `承载业务逻辑与接口服务，按 ${meta.size} 规格与估算并发配置实例，采购前需压测。`,
     solves: '保证下单、查询、问答等核心业务流程稳定运行。',
     alternative: '可改用 Serverless / 函数计算按调用付费，适合流量波动极大且容忍冷启动的场景。',
     phase: 'now', mandatory: true, icon: 'Server',
   })
+
+  // These are steps implemented by the application, not separately priced cloud products.
+  const step=(id,name,why,solves,alternative)=>add({
+    id,name,why,solves,alternative,layer:'app',phase:'now',mandatory:true,icon:'Waypoints',
+  })
+  if(design.files)step('import-job','批量导入任务','在现有应用内校验文件字段、去重并记录快照时间。',
+    '文件只能反映导出时的状态。导入失败保留上一批并通知负责人。','试点时手工上传脱敏样本并核对总数。')
+  if(design.api)step('read-api','只读数据连接','按授权范围查询或增量同步，设置超时和重试上限。',
+    '复用原系统数据，不授予模型修改源系统的权限。','时效允许时使用定期导出的文件。')
+  if(design.review)step('approval','人工复核','把建议和依据交给授权人员，记录确认、驳回和操作结果。',
+    '将生成建议与实际执行分开，未通过审批不写回。','沿用现有工单系统审批。')
 
   if (peak) {
     add({
@@ -219,7 +240,7 @@ export function recommendServices(req, mode = 'balanced', vendor = 'aliyun') {
     phase: 'now', mandatory: true, icon: 'Database',
   })
 
-  if (meta.cache && (req.mau >= 10000 || hasAI)) {
+  if (meta.cache && ((req.mau || 1000) >= 10000 || hasAI)) {
     add({
       id: 'redis', layer: 'data', name: n.redis,
       why: '缓存热点数据、会话与 AI 对话上下文，降低数据库压力。',
@@ -255,7 +276,7 @@ export function recommendServices(req, mode = 'balanced', vendor = 'aliyun') {
     })
   }
 
-  if (meta.waf && (req.dataSecurity === 'high' || req.industry === '零售电商')) {
+  if (req.dataSecurity === 'high' || (meta.waf && req.industry === '零售电商')) {
     add({
       id: 'waf', layer: 'security', name: n.waf,
       why: req.dataSecurity === 'high' ? '高安全要求下需防护 Web 攻击与数据泄露风险。' : '面向公网的服务需拦截常见 Web 攻击与恶意流量。',
@@ -283,11 +304,11 @@ export function recommendServices(req, mode = 'balanced', vendor = 'aliyun') {
     })
   }
 
-  if (hasAI) {
+  if (aiNeeds.some(n => n !== '语音交互')) {
     add({
       id: 'ai-model', layer: 'ai', name: n.llm,
       why: `承载 ${aiNeeds.join('、')}，使用托管模型服务按 Token 计费，无需自建 GPU 集群。`,
-      solves: '用自然语言交互提升客服效率、转化率和内部知识获取效率。',
+      solves: blueprint.validation,
       alternative: '自建开源模型 + GPU 服务器，长期可降本但初期投入与运维门槛很高。',
       phase: 'now', mandatory: true, icon: 'BrainCircuit',
     })
@@ -313,14 +334,19 @@ export function recommendServices(req, mode = 'balanced', vendor = 'aliyun') {
     })
   }
 
-  // 经济型下把部分增强能力挤到后续阶段
-  if (mode === 'economy') {
-    services.forEach((s) => {
-      if (['asr', 'analytics', 'audit'].includes(s.id)) s.phase = 'later'
-      if (s.id === 'waf') s.phase = 'later'
-    })
+  add({
+    id: 'cdn', layer: 'infra', name: n.cdn, phase: 'now', mandatory: false, icon: 'Globe',
+    why: '就近分发公开的图片和静态文件，按下行流量估算。',
+    solves: '减少源站流量压力。仅限可公开分发的资源。',
+    alternative: '内部系统可直接通过内网访问，并将 CDN 用量设为零。',
+  })
+  if (req.dataSecurity === 'high') {
+    for (const service of services) {
+      if (['ai-model','asr','storage','db','vector'].includes(service.id)) {
+        service.why = '只使用已批准的脱敏数据试点，敏感原件留在内网。' + service.why
+      }
+    }
   }
-
   return services
 }
 
@@ -328,21 +354,21 @@ export function recommendServices(req, mode = 'balanced', vendor = 'aliyun') {
  * 3. 成本估算（确定性规则）
  * ------------------------------------------------------------------ */
 
-export function calculateCost(req, mode = 'balanced', vendorKey = 'aliyun', overrides = {}) {
-  const p = VENDOR_PRICES[vendorKey] || VENDOR_PRICES.aliyun
+export function calculateCost(req, mode = 'balanced', vendorKey = 'aliyun', overrides = {}, prices = VENDOR_PRICES) {
+  const p = prices[vendorKey]
   const meta = getModeMeta(mode)
-  const mau = Math.max(1, Number(overrides.mau ?? req.mau ?? 1000))
+  const mau = Math.max(1, Number(overrides.mau || req.mau || 1000))
   const peak = Math.max(1, Number(req.peakFactor || 2))
   const trafficFactor = Number(overrides.trafficFactor ?? 1)
   const aiFactor = Number(overrides.aiFactor ?? 1)
 
   // 并发峰值估算：月活 × 1.5% 同时在线 × 峰值倍数
-  const peakConcurrent = mau * 0.015 * peak
+  const peakConcurrent = overrides.concurrent ?? mau * 0.015 * peak
   const capacity = { economy: 150, balanced: 400, growth: 900 }[mode]
   const instanceCount = Math.max(1, Math.ceil(peakConcurrent / capacity) * (meta.ha ? 2 : 1))
 
   const dbUnits = Math.max(1, Math.ceil(mau / 50000) * meta.dbFactor)
-  const storageGB = Math.max(20, Math.round(mau * 0.02 + (req.industry === '制造业' ? 120 : 40)))
+  const storageGB = overrides.storageGB ?? Math.max(20, Math.round(mau * 0.02 + (req.industry === '制造业' ? 120 : 40)))
 
   const lines = []
   const push = (id, name, layer, qty, unit, unitPrice, formula, icon) => {
@@ -351,33 +377,33 @@ export function calculateCost(req, mode = 'balanced', vendorKey = 'aliyun', over
     return amount
   }
 
-  push('compute', `计算实例 × ${instanceCount}`, 'app', instanceCount, '台', p.computePerInstance[mode], `${Math.round(peakConcurrent)} 峰值并发 ÷ ${capacity} 每实例容量 × ${meta.ha ? '2（高可用）' : '1'}`, 'Server')
-  push('db', '托管数据库', 'data', dbUnits, '套', p.dbBase[mode], `⌈${mau} / 50000⌉ × ${meta.dbFactor} 规格系数`, 'Database')
-  push('storage', '对象存储', 'data', storageGB, 'GB', p.storagePerGB, `用户数据 ${Math.round(mau * 0.02)} GB + 基础资源`, 'HardDrive')
-  push('cdn', 'CDN 流量', 'infra', Math.round(mau * 0.12 * trafficFactor), 'GB', p.cdnPerGB, `${mau} 月活 × 0.12 GB/人 × ${trafficFactor} 调整`, 'Globe')
-  push('lb', '负载均衡', 'infra', 1, '个', p.lbBase, '单实例基础费用', 'Waypoints')
+  push('compute', `计算实例 × ${instanceCount}`, 'app', instanceCount, '台', p.computePerInstance[mode], `${overrides.concurrent != null ? '指定并发' : '月活 × 1.5% × 峰值倍数'}，⌈${Number(peakConcurrent.toFixed(3))} ÷ ${capacity}⌉ × ${meta.ha ? '2（高可用）' : '1'}`, 'Server')
+  push('db', '托管数据库', 'data', dbUnits, '规格单位', p.dbBase[mode], `⌈${mau} / 50000⌉ × ${meta.dbFactor} 规格系数`, 'Database')
+  push('storage', '对象存储', 'data', storageGB, 'GB', p.storagePerGB, overrides.storageGB != null ? '自定义容量' : `用户数据 ${Math.round(mau * 0.02)} GB + 基础资源`, 'HardDrive')
+  push('cdn', 'CDN 流量', 'infra', Math.round((overrides.cdnGB ?? mau * 0.12) * trafficFactor), 'GB', p.cdnPerGB, `${overrides.cdnGB != null ? '指定 '+overrides.cdnGB + ' GB' : mau + ' 月活 × 0.12 GB/人'} × ${trafficFactor}`, 'Globe')
+  if (meta.ha) push('lb', '负载均衡', 'infra', 1, '个', p.lbBase, '单实例基础费用', 'Waypoints')
   push('gw', 'API 网关', 'entry', 1, '个', p.gwBase, '单实例基础费用', 'Network')
 
-  if (meta.cache) push('redis', '缓存服务', 'data', 1, '套', p.redisBase, '均衡/成长型默认启用', 'Layers3')
+  if (meta.cache && (mau >= 10000 || req.aiNeeds?.length)) push('redis', '缓存服务', 'data', 1, '套', p.redisBase, '均衡/成长型默认启用', 'Layers3')
 
   const aiNeeds = req.aiNeeds || []
-  let aiTokensCost = 0
+  const jobs=volumes(req.workload)
   aiNeeds.forEach((label) => {
     const metaAI = AI_CAPABILITY_LIBRARY[label]
     if (!metaAI || metaAI.id === 'asr') return
     const baseUsers = req.industry === '制造业' && /知识库|分析/.test(label) ? Math.max(500, req.mau || 500) : mau
-    const calls = Math.round(baseUsers * metaAI.perUserMonthly * aiFactor)
-    const kTokens = (calls * metaAI.tokensPerCall) / 1000
-    const amount = push(`ai-${metaAI.id}`, `${metaAI.label} · ${calls.toLocaleString('zh-CN')} ${metaAI.unit}`, 'ai', Math.round(kTokens), '千 Token', p.aiPer1kTokens, `${baseUsers} 用户 × ${metaAI.perUserMonthly} 次/月 × ${metaAI.tokensPerCall} Token ÷ 1000`, metaAI.icon)
-    aiTokensCost += amount
+    const calls = Math.round((jobs[metaAI.id] ?? baseUsers * metaAI.perUserMonthly) * aiFactor)
+    const measured = overrides.usage?.[metaAI.id]
+    const kTokens = measured == null ? (calls * metaAI.tokensPerCall) / 1000 : measured * aiFactor
+    push(`ai-${metaAI.id}`, measured != null ? metaAI.label : `${metaAI.label} · ${calls.toLocaleString('zh-CN')} ${metaAI.unit}`, 'ai', Number(kTokens.toFixed(3)), '千 Token', p.aiPer1kTokens, measured != null ? `指定 ${measured} 千 Token × ${aiFactor}` : jobs[metaAI.id]!=null ? `${jobs[metaAI.id]} ${metaAI.unit} × ${metaAI.tokensPerCall} Token × ${aiFactor} ÷ 1000` : `${baseUsers} 用户 × ${metaAI.perUserMonthly} 次/月 × ${metaAI.tokensPerCall} Token × ${aiFactor} ÷ 1000`, metaAI.icon)
   })
 
   if (aiNeeds.some((a) => /语音|asr/i.test(a))) {
-    const minutes = Math.round(mau * 2 * aiFactor)
-    push('asr', `语音识别 · ${minutes.toLocaleString('zh-CN')} 分钟`, 'ai', minutes, '分钟', p.asrPerMinute, `${mau} 用户 × 2 分钟/月 × ${aiFactor} 调整`, 'Mic')
+    const minutes = Math.round((overrides.usage?.asr ?? jobs.asr ?? mau * 2) * aiFactor)
+    push('asr', `语音识别 · ${minutes.toLocaleString('zh-CN')} 分钟`, 'ai', minutes, '分钟', p.asrPerMinute, overrides.usage?.asr != null ? `指定 ${overrides.usage.asr} 分钟 × ${aiFactor}` : jobs.asr!=null ? `指定 ${jobs.asr} 分钟 × ${aiFactor}` : `${mau} 用户 × 2 分钟/月 × ${aiFactor} 调整`, 'Mic')
   }
 
-  if (meta.waf && req.dataSecurity === 'high') push('waf', 'Web 应用防火墙', 'security', 1, '套', p.wafBase, '高安全要求默认启用', 'ShieldCheck')
+  if (req.dataSecurity === 'high' || (meta.waf && req.industry === '零售电商')) push('waf', 'Web 应用防火墙', 'security', 1, '套', p.wafBase, '高安全或电商增强配置', 'ShieldCheck')
   if (aiNeeds.some((a) => /知识库|rag/i.test(a)) && meta.vector) push('vector', '向量检索服务', 'data', 1, '套', p.vectorBase, '知识库问答默认启用', 'ScanSearch')
 
   const byLayer = {}
@@ -387,20 +413,20 @@ export function calculateCost(req, mode = 'balanced', vendorKey = 'aliyun', over
 
   // 优化建议（基于规则）
   const tips = []
-  if (byLayer.ai > monthly * 0.3) tips.push({ text: 'AI 调用已成为最大成本项：可缓存高频问答、缩短上下文、对简单问题路由到轻量模型。', saving: '约 15%–30%' })
-  if (byLayer.data > monthly * 0.3) tips.push({ text: '数据与存储占比较高：设置生命周期策略，将冷数据转储到低频存储。', saving: '约 10%–20%' })
-  if (req.peakFactor >= 3) tips.push({ text: '流量峰值明显：开启弹性伸缩 + CDN 缓存，避免按峰值长期预留资源。', saving: '约 20%–35%' })
-  if (mode === 'growth') tips.push({ text: '成长型规格有预留余量：业务未达预期时可先降一档规格，按需再升。', saving: '约 25%' })
-  if (req.dataSecurity === 'high') tips.push({ text: '高安全配置不可随意削减：可通过按量 WAF 与日志分级留存平衡成本。', saving: '约 8%' })
-  if (tips.length === 0) tips.push({ text: '当前方案成本结构较均衡，建议先用按量付费上线，再根据真实监控数据调整规格。', saving: '持续优化' })
+  if (byLayer.ai > monthly * 0.3) tips.push({ text: 'AI 调用占比较高：可缓存高频问答、缩短上下文、对简单问题路由到轻量模型。' })
+  if (byLayer.data > monthly * 0.3) tips.push({ text: '数据与存储占比较高：设置生命周期策略，将冷数据转储到低频存储。' })
+  if (req.peakFactor >= 3) tips.push({ text: '流量峰值明显：开启弹性伸缩 + CDN 缓存，避免按峰值长期预留资源。' })
+  if (mode === 'growth') tips.push({ text: '成长型规格有预留余量：业务未达预期时可先降一档规格，按需再升。' })
+  if (req.dataSecurity === 'high') tips.push({ text: '高安全配置不可随意削减：可通过按量 WAF 与日志分级留存平衡成本。' })
+  if (tips.length === 0) tips.push({ text: '当前方案成本结构较均衡，建议先用按量付费上线，再根据真实监控数据调整规格。' })
 
   return {
     monthly, yearly, lines, byLayer, tips,
-    aiCost: aiTokensCost,
+    aiCost: Number((byLayer.ai || 0).toFixed(2)),
     currency: '¥',
     assumption: {
       mode: meta.label,
-      vendor: VENDOR_PRICES[vendorKey]?.name || vendorKey,
+      vendor: p.name,
       mau, peak, aiFactor, trafficFactor,
       priceNote: PRICE_BASIS.note,
       updated: PRICE_BASIS.updated,
@@ -431,10 +457,14 @@ export function buildArchitecture(req, services, vendor = 'aliyun') {
   const edges = [
     link('entry-web', 'gateway', 'HTTPS'),
     link('gateway', 'compute', 'API'),
+    ...extraKeys.map(id=>link('compute',id,'配套')),
+    link('compute','import-job','校验与去重'),
+    link('compute','read-api','授权查询'),
+    link('compute','approval','提交建议'),
     link('compute', 'db', '读写'),
     link('compute', 'redis', '缓存'),
-    link('compute', 'storage', '文件'),
-    link('compute', 'ai-model', '调用'),
+    link('compute', 'storage', ids.has('import-job')?'版本快照':'文件'),
+    link('compute', 'ai-model', ids.has('approval')?'生成草稿':'调用'),
     link('ai-model', 'vector', '检索'),
     link('compute', 'asr', '语音'),
     link('compute', 'analytics', '分析'),
@@ -442,6 +472,7 @@ export function buildArchitecture(req, services, vendor = 'aliyun') {
     link('autoscale', 'compute', '扩缩容'),
     link('waf', 'gateway', '防护'),
     link('vpc', 'db', '隔离'),
+    link('db', 'audit', '审计'),
     link('entry-web', 'cdn', '加速'),
     link('cdn', 'gateway', '回源'),
   ].filter(Boolean)
@@ -453,39 +484,31 @@ export function buildArchitecture(req, services, vendor = 'aliyun') {
  * 5. 厂商对比
  * ------------------------------------------------------------------ */
 
-export function compareVendors(req, mode) {
+export function compareVendors(req, mode, overrides, prices) {
   const available = VENDORS.filter((v) => v.status === 'available')
   return available.map((v) => {
-    const cost = calculateCost(req, mode, v.key)
+    const cost = calculateCost(req, mode, v.key, overrides, prices)
     const isAli = v.key === 'aliyun'
     return {
       ...v,
       monthly: cost.monthly,
       yearly: cost.yearly,
       dimensions: {
-        serviceFit: isAli ? 94 : 90,
-        cost: isAli ? 86 : 90,
-        ai: isAli ? 95 : 88,
-        scaling: isAli ? 92 : 91,
-        security: isAli ? 90 : 93,
-        ease: isAli ? 87 : 89,
-        lockIn: isAli ? 78 : 80,
+        app: cost.byLayer.app || 0,
+        network: Number(((cost.byLayer.infra || 0) + (cost.byLayer.entry || 0)).toFixed(2)),
+        data: Number((cost.byLayer.data || 0).toFixed(2)),
+        ai: cost.aiCost,
+        security: cost.byLayer.security || 0,
       },
       strength: isAli ? 'AI 产品矩阵完整，电商与通用业务生态成熟' : '网络与音视频能力强，微信生态衔接顺畅',
       caution: isAli ? '产品种类繁多，新手选型需要一定学习成本' : 'AI 生态相对聚焦，复杂分析场景需组合更多产品',
-      recommendation: isAli ? '推荐作为默认方案' : '推荐作为备选方案',
+      recommendation: req.budget ? (cost.monthly <= req.budget ? '预算内' : '超出预算') : '待确认预算',
     }
   })
 }
 
 export const DIMENSION_LABELS = {
-  serviceFit: '服务组合匹配',
-  cost: '成本优势',
-  ai: 'AI 能力',
-  scaling: '扩展能力',
-  security: '安全与合规',
-  ease: '实施难度（越高越易）',
-  lockIn: '厂商锁定风险（越高越低）',
+  app: '计算实例', network: '网络与网关', data: '数据存储与检索', ai: 'AI 调用', security: '安全防护',
 }
 
 /* ------------------------------------------------------------------ *
@@ -507,12 +530,25 @@ export function buildReport(req, mode, vendorKey, cost, services, vendors, diagn
   risks.push({ level: '低', title: '成本超预期风险', desc: 'AI 调用与流量增长可能使账单高于估算。', mitigation: '设置预算告警，按月复核成本明细并优化高成本项。' })
   risks.push({ level: '中', title: '厂商锁定风险', desc: '深度使用单厂商托管服务后迁移成本较高。', mitigation: '核心数据使用标准格式留存，关键接口保持可替换。' })
 
-  const roadmap = [
-    { phase: '第 1 阶段 · 0–1 个月', title: '基础上线', items: ['完成账号与网络基础配置', `部署 ${nowServices.filter((s) => s.layer === 'app' || s.layer === 'entry').map((s) => s.name).join('、') || '核心应用'}`, '接入数据库与对象存储', '打通核心业务流程'] },
-    { phase: '第 2 阶段 · 1–3 个月', title: 'AI 能力接入', items: [`接入 ${req.aiNeeds?.join('、') || 'AI 能力'}`, '建立效果评估与反馈机制', '配置成本与预算告警', '完善监控与日志'] },
-    { phase: '第 3 阶段 · 3–6 个月', title: '优化与扩展', items: [...(laterServices.length ? [`按需增加 ${laterServices.map((s) => s.name).join('、')}`] : ['按真实流量调整实例规格']), '基于监控数据优化成本', '完善高可用与灾备', '评估下一阶段厂商与架构选择'] },
+  const blueprint=route({...req,aiNeeds:req.aiNeeds||[]})
+  const {flows,design}=blueprint
+  const pilot=flows.some(f=>f.primary)?flows.filter(f=>f.primary):flows
+  const later=flows.filter(f=>!pilot.includes(f))
+  const roadmap=[
+    {phase:'接入验证',title:blueprint.access,items:[
+      ...flows.map(f=>f.name+' · '+(f.source||f.input)),
+      design.conflict?'当前数据无法满足实时要求，补齐在线读取能力或确认可接受延迟后再上线。':'核对样本完整性与更新频率，约定异常回退方式。',
+    ]},
+    {phase:'业务试点',title:pilot.map(f=>f.name).join('、'),items:[
+      ...pilot.map(f=>f.output+'。对照现状验证'+f.metric+'。'),
+      req.goal?'与业务负责人核对目标 · '+req.goal:'先记录现状，和负责人约定通过标准。',
+    ]},
+    {phase:'验收后扩展',title:later.length?'接入'+later.map(f=>f.name).join('、'):'按实测负载扩容',items:[
+      ...later.map(f=>f.name+' · '+f.source+'，验证'+f.metric),
+      '核对实际用量和费用，设置预算告警并演练回退。'
+    ]},
   ]
-
+  if (design.privateData) roadmap.unshift({ phase:'前置条件',title:'确认数据边界',items:['原始数据留在内网，仅用批准的脱敏样本验证','如禁止外发，暂停公网模型接入，另询私有部署与专线报价'] })
   return {
     date,
     summary: diagnosis.summary,
@@ -526,10 +562,9 @@ export function buildReport(req, mode, vendorKey, cost, services, vendors, diagn
     risks,
     roadmap,
     nextSteps: [
-      `在 ${chosen.name} 创建测试账号，按架构图完成基础网络与计算资源搭建。`,
-      '用一个真实业务场景做小流量灰度验证，记录响应时间和成本。',
-      '上线预算告警，设置月度成本上限为估算值的 1.3 倍。',
-      '两周后复盘：根据实际用量调整规格，再决定是否进入第 2 阶段。',
+      blueprint.guard,
+      blueprint.validation,
+      '用实测业务量更新账单，再决定是否扩大范围。',
     ],
     disclaimer: PRICE_BASIS.note,
   }

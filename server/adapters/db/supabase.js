@@ -1,9 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
 
-export function createSupabaseAdapter({ url, anonKey, serviceRoleKey }) {
-  if (!url || !anonKey) throw new Error('SUPABASE_URL / SUPABASE_ANON_KEY 未配置')
+export function createSupabaseAdapter({ url, serviceRoleKey }) {
+  if (!url || !serviceRoleKey) throw new Error('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY 未配置')
   // 服务端使用 service role 以绕过 RLS；所有查询仍强制带 user_id 约束。
-  const client = createClient(url, serviceRoleKey || anonKey, {
+  const client = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 
@@ -24,7 +24,7 @@ export function createSupabaseAdapter({ url, anonKey, serviceRoleKey }) {
     },
 
     async listProjects(userId) {
-      const { data, error } = await client.from('projects').select('*').eq('user_id', userId).order('updated_at', { ascending: false })
+      const { data, error } = await client.from('projects').select('id,title,updated_at').eq('user_id', userId).order('updated_at', { ascending: false })
       if (error) throw error
       return data || []
     },
@@ -43,7 +43,7 @@ export function createSupabaseAdapter({ url, anonKey, serviceRoleKey }) {
         updated_at: new Date().toISOString(),
       }
       if (project.id) {
-        const { data, error } = await client.from('projects').update(record).eq('user_id', userId).eq('id', project.id).select().single()
+        const { data, error } = await client.from('projects').update(record).eq('user_id', userId).eq('id', project.id).select().maybeSingle()
         if (error) throw error
         return data
       }
@@ -53,9 +53,9 @@ export function createSupabaseAdapter({ url, anonKey, serviceRoleKey }) {
     },
 
     async deleteProject(userId, id) {
-      const { error } = await client.from('projects').delete().eq('user_id', userId).eq('id', id)
+      const { data, error } = await client.from('projects').delete().eq('user_id', userId).eq('id', id).select('id')
       if (error) throw error
-      return { ok: true }
+      return data.length > 0
     },
   }
 }

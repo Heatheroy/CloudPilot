@@ -13,6 +13,7 @@ export function createAuth0Adapter({ domain, audience }) {
     async verify(token) {
       const { payload } = await jwtVerify(token, jwks, {
         issuer: `${base}/`,
+        requiredClaims: ['sub', 'exp'], algorithms: ['RS256'],
         audience,
       })
       return {

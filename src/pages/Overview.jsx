@@ -1,102 +1,81 @@
-import React from 'react'
-import { useApp } from '../store/AppContext.jsx'
-import { Icon } from '../components/Icons.jsx'
-import { Card, Badge, Stat, SectionTitle, LayerPill, Disclaimer, EmptyState } from '../components/UI.jsx'
-import { LAYERS } from '../lib/catalog.js'
-import { getModeMeta } from '../lib/engine.js'
+import React,{useState} from 'react'
+import { ArrowRight,Send,Waypoints,Database,ClipboardCheck,ShieldCheck } from 'lucide-react'
+import {useApp} from '../store/AppContext.jsx'
+import { DesignPanel,DesignEditor } from '../components/DesignPanel.jsx'
+import Architecture from './Architecture.jsx'
+import {Card} from '../components/UI.jsx'
+import {AI_CAPABILITY_LIBRARY as library} from '../lib/catalog.js'
+import {taskName} from '../lib/journey.js'
+import {extras} from '../lib/extras.js'
 
-export default function Overview() {
-  const { effectiveRequirements: req, services, cost, mode, setMode, setPage, diagnosis, vendor } = useApp()
-  const meta = getModeMeta(mode)
-  const nowServices = services.filter((s) => s.phase === 'now')
-  const laterServices = services.filter((s) => s.phase === 'later')
-  const aiCount = req.aiNeeds?.length || 0
-
-  if (!req.description && !req.industry) {
-    return (
-      <div className="page">
-        <EmptyState title="还没有方案可展示" desc="先在 AI 决策助手里描述你的业务，或载入一个演示案例。"
-          action={<button className="btn btn-primary" onClick={() => setPage('assistant')}>去描述需求</button>} />
-      </div>
-    )
-  }
-
-  return (
-    <div className="page">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">SOLUTION OVERVIEW</div>
-          <h1>云与 AI 选型方案</h1>
-          <p>基于你的业务需求生成的服务组合。每项推荐都说明「为什么需要」和「更低成本的替代方案」。</p>
-        </div>
-        <div className="heading-actions">
-          <button className="btn btn-secondary" onClick={() => setPage('architecture')}><Icon name="Workflow" size={16} /> 查看架构</button>
-          <button className="btn btn-primary" onClick={() => setPage('report')}><Icon name="FileText" size={16} /> 生成报告</button>
-        </div>
-      </div>
-
-      <div className="stat-grid">
-        <Stat label="月度估算成本" value={`¥${Math.round(cost.monthly).toLocaleString('zh-CN')}`} sub="示意价格 · 非官方报价" icon="Wallet" tone="blue" />
-        <Stat label="推荐服务数" value={services.length} sub={`${nowServices.length} 项现阶段必需`} icon="Boxes" tone="purple" />
-        <Stat label="AI 能力需求" value={aiCount} sub={req.aiNeeds?.join('、') || '暂未选择'} icon="BrainCircuit" tone="amber" />
-        <Stat label="决策复杂度" value={diagnosis.complexity} sub={`需求完整度 ${diagnosis.completeness}%`} icon="Gauge" tone="cyan" />
-      </div>
-
-      <Card className="decision-banner">
-        <div className="decision-banner-icon"><Icon name="Lightbulb" size={22} /></div>
-        <div>
-          <div className="eyebrow">KEY DECISION</div>
-          <h3>建议采用「{meta.label}」方案，以 {vendor === 'aliyun' ? '阿里云' : '腾讯云'} 为主云</h3>
-          <p>{meta.desc}。核心业务先上云跑通，AI 能力分阶段接入；保留水平扩展空间以匹配你的中期增长计划。</p>
-        </div>
-        <div className="mode-switch" role="tablist">
-          {['economy', 'balanced', 'growth'].map((m) => (
-            <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? 'active' : ''}
-              onClick={() => setMode(m)}>
-              {m === 'economy' ? '经济型' : m === 'balanced' ? '均衡型' : '成长型'}
-            </button>
-          ))}
-        </div>
-      </Card>
-
-      <SectionTitle eyebrow="SERVICE RECOMMENDATIONS" title="推荐服务组合"
-        desc="按技术层级组织，点击每张卡片可查看推荐理由、业务价值与低成本替代方案。" />
-
-      {LAYERS.map((layer) => {
-        const items = services.filter((s) => s.layer === layer.key)
-        if (!items.length) return null
-        return (
-          <div className="layer-section" key={layer.key}>
-            <div className="layer-header">
-              <span className="layer-color" style={{ background: layer.color }} />
-              <strong>{layer.label}</strong>
-              <span className="layer-desc">{layer.desc}</span>
-              <span className="layer-count">{items.length} 项</span>
-            </div>
-            <div className="service-grid">
-              {items.map((s) => (
-                <Card key={s.id} className="service-card">
-                  <div className="service-top">
-                    <div className="service-icon" style={{ color: layer.color, background: layer.tint }}>
-                      <Icon name={s.icon} size={18} />
-                    </div>
-                    <Badge tone={s.phase === 'now' ? 'blue' : 'slate'}>
-                      {s.phase === 'now' ? '现阶段必需' : '后续增加'}
-                    </Badge>
-                  </div>
-                  <h3>{s.name}</h3>
-                  <LayerPill layer={s.layer} layers={LAYERS} />
-                  <div className="service-detail"><span>为什么需要</span><p>{s.why}</p></div>
-                  <div className="service-detail"><span>解决什么业务问题</span><p>{s.solves}</p></div>
-                  <div className="service-alt"><Icon name="Lightbulb" size={15} /><div><strong>更低成本的替代</strong><p>{s.alternative}</p></div></div>
-                </Card>
-              ))}
-            </div>
-          </div>
-        )
-      })}
-
-      <Disclaimer text={cost.assumption.priceNote} />
+export function BusinessRoute(){
+  const {blueprint:b,effectiveRequirements:r,overrides}=useApp()
+  return <div className="business-route">
+    <div className="logic-entry">
+      <strong>{b.entry}</strong><ArrowRight size={16}/><span>{b.access}</span>
+      <ArrowRight size={16}/><span>{r.aiNeeds.length?'任务编排与分流':'应用服务'}</span>
     </div>
-  )
+    <div className="logic-head"><span>业务模块</span><span><Database size={15}/> 数据输入</span><span><Waypoints size={15}/> 处理逻辑</span><span><ClipboardCheck size={15}/> 输出与验收</span></div>
+    {b.flows.map(f=><div className={'logic-line '+(f.primary?'priority':'')} key={f.name}>
+      <strong>{f.name}{f.primary&&<small>优先试点</small>}</strong>
+      <span>{f.input}<small>{f.source}</small></span><span>{f.process}<small>{f.quantity}</small></span><span>{f.output}<small>{f.metric}</small></span>
+    </div>)}
+    <div className="report-text">{r.workflow&&<div>流程与时效 · {r.workflow}</div>}
+      {r.dataAccess&&<div>接入条件 · {r.dataAccess}</div>}
+      <div>验证计划 · {b.validation}</div>
+      {r.goal&&<div>业务目标 · {r.goal}</div>}
+    </div>
+    <div className="logic-foot"><ShieldCheck size={18}/><div>{b.guard}{r.boundary&&<div>业务约束 · {r.boundary}</div>}</div></div>
+    {!!Object.keys(overrides.extras||{}).length&&<small>配套服务 · {Object.keys(overrides.extras).map(k=>extras[k][0]).join('、')}</small>}
+  </div>
+}
+
+export default function Overview(){
+  const {design,designing,market,interview,confirmed,effectiveRequirements:r,sendMessage,busy,messages,patchRequirements,setPage,mode,setMode}=useApp()
+  const [draft,write]=useState('')
+  const [start]=useState(messages.length)
+  const unanswered=interview.list.filter(x=>!x.known)
+  function send(){
+    if(!draft.trim()||busy)return
+    sendMessage(draft)
+    write('')
+  }
+  return <div className="page">
+    <div className="page-heading"><div><h1>确认技术路线</h1>
+      <p>先核对数据从哪里来、交给谁处理、怎样验收。确认后再匹配厂商和报价。</p></div>
+      <button className="btn btn-secondary" onClick={()=>setPage('assistant','form')}>调整需求</button>
+    </div>
+    {market&&<DesignEditor/>}
+    {design?<DesignPanel/>:!designing&&<>
+    <Card className="plan-panel">
+      <div className="row-between"><h2>基础路线 · 规则估算</h2><span className="muted small">{confirmed?'已确认':'讨论稿'} · {r.region||'服务市场待确认'}</span></div>
+      <p className="report-text">现有系统　{r.techBase||'待确认'}　 ·　月业务量　{r.workload||'按月活推算'}</p>
+      <BusinessRoute/>
+      <div className="route-options">
+        <b>本期范围</b>
+        <div className="ai-need-tags">{Object.keys(library).map(n=>{
+          const on=r.aiNeeds.includes(n)
+          return <button disabled={busy} className={'select-tag '+(on?'on':'')} key={n} aria-pressed={on}
+            onClick={()=>patchRequirements({aiNeeds:on?r.aiNeeds.filter(s=>s!==n):[...r.aiNeeds,n]})}>{on?'✓ ':'＋ '}{taskName(n)}</button>
+        })}</div>
+        <b>运行方式</b>
+        <div className="mode-switch">{['economy','balanced','growth'].map((m,i)=><button key={m} aria-pressed={mode===m} className={mode===m?'active':''}
+          onClick={()=>setMode(m)}>{['轻量试点','双实例容灾','弹性扩展'][i]}</button>)}</div>
+      </div>
+      <p className="report-note">{mode==='economy'?'单实例起步，先验证效果，需接受单点风险。':'多实例与负载均衡，搭配托管数据库、对象存储和访问控制。'}{r.aiNeeds.some(n=>/知识库/.test(n))&&(mode==='economy'?' 先用现有数据库做小规模检索。':' 单独部署向量检索。')}</p>
+    </Card>
+    <Card className="plan-panel">
+      <h2>和 AI 讨论架构</h2>
+      <p className="report-text">可以补充数据来源、时效要求或审批规则，查看路线如何调整。</p>
+      {messages.slice(start).map((m,i)=><p className="route-dialogue" key={i}><b>{m.role==='user'?'你':'顾问'}　</b>{m.content||'正在分析调整…'}</p>)}
+      <div className="intake-composer"><textarea aria-label="讨论技术架构" value={draft} maxLength={3000} onChange={e=>write(e.target.value)}
+        onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send()}}}
+        placeholder="例如，先去掉投流，增加知识库，退款由人工审批。"/>
+        <div className="row-between"><small>仅发送脱敏内容，修改后请核对上方路线。</small>
+          <button disabled={!draft.trim()||busy} className="btn btn-secondary btn-sm" onClick={send}><Send size={14}/>发送</button></div>
+      </div>
+      {unanswered.length>0&&<p className="report-note">尚未确认 · {unanswered.map(x=>x.label).join('、')}。可返回诊断补充，缺少投入时仅估算服务费用。</p>}
+    </Card>
+    <Architecture neutral/></>}
+  </div>
 }

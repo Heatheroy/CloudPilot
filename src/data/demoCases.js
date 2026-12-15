@@ -2,6 +2,18 @@ export const demoCases = [
   {
     id: 'ecommerce',
     tag: '案例 A',
+    preset: {vendor:'aws', mode:'growth', model:'ali/qwen-flash', overrides:{extras:{queue:4,logs:30}}},
+    guide: {
+      assistant:'确认大促四倍峰值、客服积压和每月一万元的预算上限。',
+      overview:'沿交易链路查看弹性伸缩、订单队列和缓存。跨区调用模型前，先核对数据地域与延迟。',
+      investment:'比较客服工时与新增账单，推荐带来的潜在销售额不计入节省。',
+      report:'先验证下单稳定性，再决定是否同时投放推荐和客服。',
+    },
+    pilot:[
+      '用脱敏订单回放四倍峰值，记录下单成功率、响应时间和队列积压。',
+      '小流量试用客服，按转人工率和错答率验收，支付与退款继续人工复核。',
+      '如果月费超过预算，先缩小推荐范围并重新测算，再按真实转化增量决定是否扩容。',
+    ],
     title: '电商初创企业',
     subtitle: '营销峰值 + 智能客服 + 个性化推荐',
     accent: 'blue',
@@ -26,11 +38,23 @@ export const demoCases = [
   {
     id: 'manufacturing',
     tag: '案例 B',
+    preset: {vendor:'tencent', mode:'balanced', model:'ali/qwen-plus', overrides:{cdnGB:0,extras:{logs:80}}},
+    guide: {
+      assistant:'界定 200 台设备与 500 名员工的数据权限，原始工艺数据留在厂内。',
+      overview:'从工厂内网到云端检索，只允许经审批的脱敏资料进入知识库。',
+      investment:'保留 ERP 运维开支，核对设备报表工时。按实际采购范围复核投入。',
+      report:'先验收权限隔离与答案溯源，再从单条产线推广到其他工厂。',
+    },
+    pilot:[
+      '选一条产线和一组手册，建立脱敏清单。未经批准的文档不得提交给外部模型。',
+      '用不同角色测试越权检索，出现越权即暂停试点。设备异常提醒由班组长复核。',
+      '复核缓存及专线等费用，对照人工查册时长与误报率，再决定是否复制到三座工厂。',
+    ],
     title: '传统制造企业',
     subtitle: '企业知识库 + 设备数据分析 + 高安全要求',
     accent: 'purple',
     icon: 'Factory',
-    summary: '500 人制造企业，建设内部 AI 知识库与设备数据智能分析，数据不出企业。',
+    summary: '500 人制造企业，建设内部 AI 知识库与设备数据智能分析，核心数据留在厂内。',
     requirements: {
       industry: '制造业',
       scenario: '集团内部知识管理、生产设备数据采集与预测性分析',
@@ -44,12 +68,24 @@ export const demoCases = [
       budget: 20000,
       growth: '未来计划推广到 3 个工厂，接入更多设备并做质量预测',
       description:
-        '我们是 500 人的制造企业，想把内部的制度文档、工艺手册做成企业 AI 知识库，同时把 200 台设备的数据采集上来做智能分析。数据安全和隐私要求很高，最好核心数据不出企业。月预算 2 万元左右，后续要推广到 3 个工厂。',
+        '我们是 500 人的制造企业，想把内部的制度文档、工艺手册做成企业 AI 知识库，同时把 200 台设备的数据采集上来做智能分析。数据安全和隐私要求很高，最好核心核心数据留在厂内。月预算 2 万元左右，后续要推广到 3 个工厂。',
     },
   },
   {
     id: 'aiedu',
     tag: '案例 C',
+    preset: {vendor:'aws', mode:'economy', model:'ali/qwen3.5-flash', overrides:{extras:{email:8,backup:100},usage:{asr:2000}}},
+    guide: {
+      assistant:'首期 1,000 名学员，每人每月试用 2 分钟口语练习，半年后按万人复算。',
+      overview:'查看课程检索、语音转写和学习通知如何配合，先使用轻量配置。',
+      investment:'对照人工听录和自动转写成本，保留教师校订时间与外包抽检费用。',
+      report:'按学员核算支出，确定语音额度和下一阶段的扩容条件。',
+    },
+    pilot:[
+      '从一门课开始，取得录音授权并约定删除期限。教师建立标准答案和口音测试集。',
+      '试用两周，抽查转写错误与答疑引用，记录每次有效练习的费用和教师校订时间。',
+      '将月活改为 1 万，同时把转写量改为 2 万分钟，复核备份、邮件及模型额度后再开放报名。',
+    ],
     title: 'AI 教育创业公司',
     subtitle: '个性化学习 + 大模型 + 知识库 + 语音交互',
     accent: 'cyan',
@@ -68,22 +104,23 @@ export const demoCases = [
       budget: 5000,
       growth: '半年内用户增长到 1 万，计划加入 AI 作业批改与学习报告',
       description:
-        '我们在做 AI 个性化学习平台，初期约 1000 名用户，需要大模型答疑、课程知识库和语音口语交互。团队几乎没有运维能力，希望从零开始就能跑起来，月预算只有 5000 元，但半年后用户可能到 1 万。',
+        '我们在做 AI 个性化学习平台，初期约 1000 名用户，需要大模型答疑、课程知识库和语音口语交互。先按每人每月 2 分钟口语转写试用。团队几乎没有运维能力，希望从零开始就能跑起来，月预算只有 5000 元，但半年后用户可能到 1 万。',
     },
   },
 ]
 
 export const emptyRequirements = {
+  priority:'', dataAccess:'', workflow:'', pendingBudget:'', budgetScope:'', workload:'', targetWorkload:'', region:'', goal:'', boundary:'',
   industry: '',
   scenario: '',
   companySize: '',
   userScale: '',
-  mau: 1000,
+  mau: 0,
   peakFactor: 2,
   techBase: '',
   aiNeeds: [],
   dataSecurity: 'standard',
-  budget: 5000,
+  budget: 0,
   growth: '',
   description: '',
 }

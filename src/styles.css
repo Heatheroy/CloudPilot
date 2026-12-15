@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
 :root {
   --navy: #0d1426;
   --navy-2: #141d33;
@@ -507,4 +505,105 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height:
   .report-paper { border: 0; box-shadow: none; padding: 0; max-width: none; }
   .report-section { break-inside: avoid; }
   body { background: #fff; }
+}
+
+/* Decision inputs and project library */
+.model-choice { display:flex; align-items:center; gap:6px; margin:12px 18px; font-size:12px; color:var(--muted); line-height:1.6 }
+.hero .model-choice { margin:16px 0 0; color:#d1dcff }
+.model-choice input { accent-color:var(--blue); margin:0 }
+.plan-panel, .project-row { padding:22px; min-width:0 }
+.project-row { display:flex; gap:16px; flex-wrap:wrap; justify-content:space-between; align-items:center; overflow-wrap:anywhere }
+.heading-actions,.report-toolbar { flex-wrap:wrap; align-items:center }
+.plan-panel summary { cursor:pointer; font-weight:650; font-size:14px }
+.plan-panel summary + p,.plan-panel .plan-fields { margin-top:16px }
+.plan-panel .section-title { margin-bottom:12px }
+.plan-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:14px }
+.plan-fields label { display:grid; gap:7px; font-size:12px; font-weight:500; color:var(--muted) }
+.project-title,.plan-fields input { border:1px solid #dbe1ee; background:white; border-radius:8px; font-size:13px; padding:10px 12px; min-width:0; width:100%; color:var(--ink); outline-color:var(--blue) }
+.project-title { flex:1; min-width:min(100%,220px) }
+.impact-table { min-width:720px; font-variant-numeric:tabular-nums }
+.impact-table small { display:block; margin-top:5px; color:var(--muted); font-size:11px; line-height:1.6; overflow-wrap:anywhere; max-width:200px }
+.impact-table strong,.impact-table td:first-child { white-space:nowrap }
+.impact-table td { vertical-align:top; padding:15px 10px }
+.impact-table .impact-editor { background:#f7f9ff; cursor:auto }
+.impact-editor .plan-fields { margin:0 }
+.impact-editor label:first-child { grid-column:1/-1 }
+.impact-expand { background:none; border:none; padding:0; font-weight:600; color:var(--blue-deep); display:flex; gap:4px; align-items:center }
+.loss { color:var(--rose) }
+.gain { color:#10845c }
+.stat-value { overflow-wrap:anywhere }
+.report-cover p,.report-text,.msg-bubble { overflow-wrap:anywhere }
+.dimension-bar-row { grid-template-columns:70px 1fr 100px }
+.score-cell span { min-width:64px }
+@media(max-width:600px) {
+  .completion-chip { display:none }
+  .plan-panel { padding:14px }
+  .heading-actions { width:100% }
+  .decision-banner,.section-title { flex-wrap:wrap }
+  .report-paper { padding:16px }
+  .report-cover { padding:18px }
+}
+@media print {
+  .auth-bar { display:none }
+  .app-shell,.main-wrap,.page { display:block }
+  .impact-table { min-width:0; table-layout:fixed }
+  .impact-table td,.impact-table th,.impact-table small { font-size:9px; white-space:normal; padding:5px }
+  .impact-table strong,.impact-table td:first-child { white-space:normal }
+  .table-scroll { overflow:visible }
+  tr,.report-risk,.roadmap-item { break-inside:avoid }
+  .report-section-head,h3 { break-after:avoid }
+  .report-section { break-inside:auto }
+  .report-paper { print-color-adjust:exact; -webkit-print-color-adjust:exact }
+}
+.sidebar.mobile { display:flex; height:100dvh }
+.dimension-bar-row strong { width:auto; min-width:76px }
+@media (max-height:780px) {
+  .nav-group { margin-bottom:10px }
+  .sidebar-brand { padding-block:14px }
+  .sidebar-bottom { padding:6px 14px 10px }
+  .nav-item { padding-block:8px }
+}
+@media (max-height:670px) { .sidebar-bottom { display:none } }
+@media (max-width:900px) {
+  .assistant-layout,.architecture-layout,.sim-layout,.sim-layout-2 { grid-template-columns:minmax(0,1fr) }
+  .budget-input-row input { min-width:0 }
+  .chat-card { height:min(640px,85dvh) }
+  .impact-editor .plan-fields { grid-template-columns:repeat(3,1fr) }
+  .impact-editor label:first-child { grid-column:1/3 }
+}
+@media screen and (max-width:800px) {
+  .impact-table, .impact-table tbody, .impact-table tfoot { display:block; min-width:0 }
+  .impact-table thead { display:none }
+  .impact-table tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border:1px solid var(--line); border-radius:10px; margin-top:12px }
+  .impact-table tr td:first-child { grid-column:1/-1; background:#f7f9ff; border-radius:10px 10px 0 0 }
+  .impact-table tr td { padding:10px; overflow-wrap:anywhere; white-space:normal }
+  .impact-table tr td strong { white-space:normal }
+  .impact-table tr td:nth-child(2)::before { content:'现状' }
+  .impact-table tr td:nth-child(3)::before { content:'只上云' }
+  .impact-table tr td:nth-child(4)::before { content:'上云 + AI' }
+  .impact-table tr td:last-child:not(:first-child)::before { content:'节省' }
+  .impact-table tr td::before { display:block; color:var(--muted); font-size:11px; margin-bottom:4px }
+  .impact-editor .plan-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .impact-editor label:first-child { grid-column:1/-1 }
+  .impact-table .impact-editor { margin-top:0 }
+  .impact-table .impact-expand { width:100% }
+}
+
+.quote-tools,.quote-meta { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:18px 0; font-size:13px }
+.quote-meta { padding:12px 0; border-block:1px solid var(--line); font-size:12px; color:var(--muted) }
+.quote-link,.quote-meta a { color:var(--blue-deep); text-decoration:none; font-size:11px }
+.quote-link:hover,.quote-meta a:hover { text-decoration:underline }
+.quote-needed { color:#a6530d!important }
+.quote-needed input { border-color:#e5ae6f }
+.quote-table td { font-variant-numeric:tabular-nums; white-space:nowrap }
+.quote-table small,.quote-table strong,.quote-table .quote-link { display:block; margin:3px 0 }
+.quote-table small { white-space:normal; min-width:122px; max-width:310px; line-height:1.55; color:var(--muted); overflow-wrap:anywhere }
+.quote-tools .mode-switch,.plan-panel .mode-switch { margin-left:0 }
+.plan-panel .compare-head { flex-wrap:wrap; gap:12px }
+.plan-fields input[type=range] { accent-color:var(--blue); padding:0 }
+@media (max-width:620px) {
+  .quote-table .btn { width:auto }
+  .quote-table th:first-child,.quote-table td:first-child { position:sticky; left:0; background:var(--card); max-width:145px; white-space:normal }
+  .quote-table td:first-child strong { overflow-wrap:anywhere }
+  .quote-table tr.selected td:first-child { background:#f1f4ff }
 }

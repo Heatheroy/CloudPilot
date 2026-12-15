@@ -1,22 +1,13 @@
 import React from 'react'
-import * as Lucide from 'lucide-react'
+import { AppWindow, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Bot, Boxes, BrainCircuit, Calculator, CalendarDays, ChartColumn, ChartNoAxesCombined, ChartPie, Check, ChevronDown, ChevronRight, Circle, CircleCheck, CircleHelp, ClipboardCheck, Clock, Command, Database, Expand, Factory, FileText, FolderOpen, Gauge, GitCompareArrows, Globe, GraduationCap, HardDrive, Info, Layers3, LayoutDashboard, Lightbulb, ListOrdered, LockKeyhole, Menu, MessageSquareText, Mic, MousePointerClick, Network, Plus, Printer, Radar, ReceiptText, RotateCcw, ScanSearch, Send, Server, ShieldAlert, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, TrendingUp, TriangleAlert, Wallet, Waypoints, Workflow } from 'lucide-react'
+
+const Lucide = { AppWindow, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Bot, Boxes, BrainCircuit, Calculator, CalendarDays, ChartColumn, ChartNoAxesCombined, ChartPie, Check, ChevronDown, ChevronRight, Circle, CircleCheck, CircleHelp, ClipboardCheck, Clock, Command, Database, Expand, Factory, FileText, FolderOpen, Gauge, GitCompareArrows, Globe, GraduationCap, HardDrive, Info, Layers3, LayoutDashboard, Lightbulb, ListOrdered, LockKeyhole, Menu, MessageSquareText, Mic, MousePointerClick, Network, Plus, Printer, Radar, ReceiptText, RotateCcw, ScanSearch, Send, Server, ShieldAlert, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, TrendingUp, TriangleAlert, Wallet, Waypoints, Workflow }
 
 export function Icon({ name, size = 18, strokeWidth = 1.8, ...props }) {
   const C = Lucide[name] || Lucide.Circle
   return <C size={size} strokeWidth={strokeWidth} {...props} />
 }
 
-export const BrandMark = ({ size = 34 }) => (
-  <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="brandGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#6D8BFF" />
-        <stop offset="0.5" stopColor="#5B5BF6" />
-        <stop offset="1" stopColor="#9B5CF0" />
-      </linearGradient>
-    </defs>
-    <rect x="1" y="1" width="38" height="38" rx="11" fill="url(#brandGrad)" />
-    <path d="M11 26.5 17.5 14l5 9.5L29 13" stroke="white" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="29" cy="13" r="2.4" fill="white" />
-  </svg>
-)
+export function BrandMark({size=34}) {
+  return <img src="/cloudpilot.svg" width={size} height={size} alt=""/>
+}

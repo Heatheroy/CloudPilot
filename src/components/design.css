@@ -1,0 +1,38 @@
+.dg-editor,.dg-panel{overflow-wrap:anywhere}
+.dg-editor h2,.dg-panel h2,.dg-editor [role=status],.dg-tool button,.dg-editor .plain{display:flex;align-items:center;gap:8px}
+.dg-editor h2 svg,.dg-panel h2 svg{color:#465ae8}
+.dg-input{display:flex;align-items:center;gap:12px;margin:12px 0}
+.dg-input textarea{flex:1;min-width:0;width:100%;resize:vertical;border:1px solid #d9e1f2;border-radius:12px;padding:12px;font:inherit;line-height:1.55;color:#182c50}
+.dg-input textarea:focus{outline:2px solid #adb9ff}
+.dg-diff,.dg-side{padding:16px;background:#f5f7ff;border-radius:14px;font-size:14px;line-height:1.7}
+.dg-editor small,.dg-panel small{color:#566983;font-size:13px;line-height:1.7}
+.dg-state{border-radius:30px;background:#eef1ff;color:#3e51c7;padding:5px 12px;font-size:13px}
+.dg-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(224px,27%);gap:14px;margin:16px 0 22px}
+.dg-map{min-width:0;border:1px solid #dbe3f1;border-radius:14px;overflow:hidden;background:radial-gradient(#dce3f0 1px,transparent 1px) 0 0/18px 18px,#f9fbff}
+.dg-tool{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;background:white;border-bottom:1px solid #dbe3f1;font-size:12px}
+.dg-tool button,.dg-side button{color:#384cbf;padding:6px;border:1px solid #dbe3f1;background:white;border-radius:8px;cursor:pointer}
+.dg-tool button:first-of-type{margin-left:auto}
+.dg-view{overflow:auto;max-height:550px}
+.dg-view svg,.dg-print svg{display:block;margin:auto;max-width:none}
+.dg-side{max-height:608px;overflow:auto;color:#344665}
+.dg-side h3,.dg-side p{margin:6px 0}
+.dg-side h4{margin:14px 0 5px}
+.dg-side button{display:block;width:100%;text-align:left;margin-top:6px;padding:8px}
+.dg-side small{display:block}
+.dg-list{margin:12px 0}
+.dg-list button{display:grid;width:100%;grid-template-columns:1.3fr 1fr 2fr 1fr;align-items:center;gap:12px;border:0;border-bottom:1px solid #e1e6f4;background:white;color:#344665;text-align:left;padding:12px;font-size:13px;line-height:1.6;cursor:pointer}
+.dg-list button[aria-pressed=true],.dg-list button:hover,.dg-tool button:hover{background:#eff3ff}
+.dg-list strong{text-align:right}
+.dg-panel ul{padding-left:20px;color:#344665;line-height:1.8;font-size:14px}
+.dg-panel h3{margin:14px 0 6px;font-size:16px}
+.dg-spin{animation:dg-rotate 1.3s linear infinite}
+@keyframes dg-rotate{to{transform:rotate(360deg)}}
+@media(max-width:900px){
+.dg-main{grid-template-columns:100%}
+.dg-side{max-height:300px}
+.dg-list button{grid-template-columns:1fr 1fr;gap:4px}
+.dg-input{flex-direction:column;align-items:stretch}
+.dg-tool{gap:6px}
+.dg-view{max-height:390px}
+}
+@media print{.dg-print{break-inside:avoid}}

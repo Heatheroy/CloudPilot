@@ -1,7 +1,6 @@
--- CloudPilot 数据库结构
--- 在 Supabase SQL Editor 中执行本文件即可建表。
+-- CloudPilot 新项目初始化。由 Node 后端校验 Auth0 或访客身份并按 user_id 过滤。
+begin;
 
--- 方案表：每个用户只能访问自己的记录（RLS 强制隔离）
 create table if not exists public.projects (
   id uuid primary key default gen_random_uuid(),
   user_id text not null,
@@ -15,28 +14,6 @@ create index if not exists projects_user_id_idx on public.projects(user_id);
 
 alter table public.projects enable row level security;
 
--- 如果你使用 service role key 在后端访问，RLS 会被绕过；
--- 以下策略为「未来前端直连 Supabase」预留，按 user_id claim 隔离。
-drop policy if exists "Users can read own projects" on public.projects;
-create policy "Users can read own projects"
-  on public.projects for select
-  using (user_id = auth.uid()::text);
-
-drop policy if exists "Users can insert own projects" on public.projects;
-create policy "Users can insert own projects"
-  on public.projects for insert
-  with check (user_id = auth.uid()::text);
-
-drop policy if exists "Users can update own projects" on public.projects;
-create policy "Users can update own projects"
-  on public.projects for update
-  using (user_id = auth.uid()::text);
-
-drop policy if exists "Users can delete own projects" on public.projects;
-create policy "Users can delete own projects"
-  on public.projects for delete
-  using (user_id = auth.uid()::text);
-
 -- 价格目录表：保存带版本的价格快照，支持后台更新
 create table if not exists public.price_catalog (
   id bigint generated always as identity primary key,
@@ -46,9 +23,14 @@ create table if not exists public.price_catalog (
 
 alter table public.price_catalog enable row level security;
 
--- 价格读取对所有认证用户开放
-drop policy if exists "Authenticated users can read prices" on public.price_catalog;
-create policy "Authenticated users can read prices"
-  on public.price_catalog for select
-  to authenticated
-  using (true);
+-- 禁止浏览器角色直连。仅为后端开放当前接口所需操作。
+revoke all privileges on table public.projects, public.price_catalog from public, anon, authenticated;
+grant usage on schema public to service_role;
+grant select, insert, update, delete on table public.projects to service_role;
+grant select, insert on table public.price_catalog to service_role;
+
+commit;
+
+select tablename, rowsecurity from pg_tables
+where schemaname = 'public' and tablename in ('projects','price_catalog')
+order by tablename;

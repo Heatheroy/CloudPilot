@@ -1,71 +1,47 @@
-// 部署前自检：验证环境变量完整性与各适配器的连通性。
-// 用法：node server/preflight.js
+import { createFeed } from './pricing/feed.js'
+import { readQuotes, clouds } from '../src/lib/market.js'
 import { config } from './config.js'
-import { createKimiAdapter } from './adapters/ai/kimi.js'
-import { createSupabaseAdapter } from './adapters/db/supabase.js'
-import { createAuth0Adapter } from './adapters/auth/auth0.js'
+import { createDBAdapter } from './adapters/db/index.js'
+import { createAIAdapter } from './adapters/ai/index.js'
+import { createAuthAdapter } from './adapters/auth/index.js'
+import { validatePrices } from '../src/lib/decision.js'
 
-let failures = 0
-function ok(label, detail = '') { console.log(`  ✓ ${label}${detail ? ' — ' + detail : ''}`) }
-function fail(label, detail) { failures++; console.log(`  ✗ ${label} — ${detail}`) }
-function section(name) { console.log(`\n[${name}]`) }
-
-section('配置来源')
-ok('环境变量已加载（.env 若存在）')
-
-section(`AI 适配器: ${config.ai.provider}`)
-if (config.ai.provider === 'kimi') {
-  if (!config.ai.kimi.apiKey) fail('KIMI_API_KEY', '未配置')
-  else {
-    try {
-      const ai = createKimiAdapter(config.ai.kimi)
-      const parsed = await ai.analyze('请输出一个电商平台的需求，月活一万，预算五千')
-      ok('Kimi 连通', `返回字段: ${Object.keys(parsed).join(', ') || '(空)'}`)
-    } catch (e) { fail('Kimi 连通', e.message) }
-  }
-} else if (config.ai.provider === 'workbuddy') {
-  if (!config.ai.workbuddy.endpoint || !config.ai.workbuddy.publishableKey) fail('WorkBuddy 配置', 'endpoint 或 publishableKey 未配置')
-  else ok('WorkBuddy 配置', '已填写，实际调用需在运行时验证')
-} else {
-  ok('使用 mock', '无需外部凭据')
+async function verify(label, action) {
+  try { console.log('✓', label, await action()) }
+  catch (err) { console.error('✗', label, err.message); process.exitCode = 1 }
 }
 
-section(`数据库适配器: ${config.db.provider}`)
-if (config.db.provider === 'supabase') {
-  const { url, anonKey, serviceRoleKey } = config.db.supabase
-  if (!url || !anonKey) fail('Supabase 配置', 'URL 或 anon key 未配置')
-  else {
-    if (!serviceRoleKey) console.log('  ! 未配置 service role key，将使用 anon key（受 RLS 限制）')
-    try {
-      const db = await createSupabaseAdapter(config.db.supabase)
-      const prices = await db.getPrices()
-      ok('Supabase 连通', prices ? '已读到价格快照' : 'price_catalog 为空（正常，尚未写入）')
-      await db.listProjects('__preflight__')
-      ok('projects 表', '可查询')
-    } catch (e) { fail('Supabase 连通', e.message) }
-  }
-} else {
-  ok('使用 memory', '本地 JSON 持久化，无需外部凭据')
-}
-
-section(`登录适配器: ${config.auth.provider}`)
-if (config.auth.provider === 'auth0') {
-  const { domain, audience } = config.auth.auth0
-  if (!domain || !audience) fail('Auth0 配置', 'Domain 或 Audience 未配置')
-  else {
-    try {
-      createAuth0Adapter(config.auth.auth0)
-      ok('Auth0 配置', `${domain}（ JWKS 在首次校验时拉取 ）`)
-    } catch (e) { fail('Auth0 配置', e.message) }
-  }
-} else {
-  ok('使用 none', '游客模式，无需登录')
-}
-
-section('结果')
-if (failures) {
-  console.log(`  ${failures} 项未通过，请修复后再部署。`)
-  process.exit(1)
-} else {
-  console.log('  全部通过，可以部署。')
-}
+await verify('数据库', async () => {
+  const db = createDBAdapter()
+  try {
+    const prices = await db.getPrices()
+    if (prices) validatePrices(prices)
+    await db.listProjects('__preflight__')
+    return db.name
+  } finally { db.close?.() }
+})
+await verify('报价目录', async () => {
+  const feed=createFeed()
+  const live=process.argv.includes('--quotes')
+  const {data,failed}=live ? await feed.read(true) : {data:feed.loadVersion('bundled'),failed:[]}
+  const {rows,models,fx}=readQuotes(data)
+  const vendors=new Set(rows.filter(r=>r.field==='compute').map(r=>r.provider))
+  if (!fx.cny || !models.length || Object.keys(clouds).some(c=>!vendors.has(c))) throw new Error('目录不完整')
+  if (new Set(rows.map(r=>r.id)).size!==rows.length) throw new Error('报价 ID 重复')
+  const status=live ? ' · 更新失败沿用原价 '+(failed.join(', ')||'无') : ' · 随包快照'
+  return vendors.size+' 家云厂商，'+new Set(models.map(m=>m.provider)).size+' 家 AI 平台，'+models.length+' 个模型报价'+status
+})
+await verify('访问模式', async () => {
+  const auth = createAuthAdapter()
+  return auth.name === 'auth0' ? 'Auth0 配置通过，登录回调需单独联调' : '浏览器访客'
+})
+await verify('模型', async () => {
+  const ai = createAIAdapter()
+  if (ai.name !== config.ai.provider) throw new Error('模型配置异常')
+  if (ai.name === 'mock') return '已禁用外部模型'
+  if (!process.argv.includes('--live')) return ai.name + ' 已配置，--live 可验证真实调用'
+  const timeout = new Promise((_,reject) => setTimeout(() => reject(new Error('模型连接超时')),45000).unref())
+  const result = await Promise.race([ai.analyze('电商平台，月活 3000，预算 8000 元，需要 AI 客服'),timeout])
+  if (Number(result.mau) !== 3000) throw new Error('需求解析结果不符合预期')
+  return ai.name + ' 实际调用成功'
+})

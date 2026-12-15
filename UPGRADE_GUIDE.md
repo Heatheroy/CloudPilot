@@ -1,93 +1,99 @@
-# CloudPilot 产品化升级说明
+# CloudPilot 本地运行和验收
 
-本版本已完成从「纯静态 Demo」到「前后端分离、可接真实服务」的架构升级。
-所有外部服务都通过适配器接入，**更换供应商只需改环境变量，不用改业务代码**。
+## 运行
 
-## 一、已经完成的部分
+建议 Node.js 24，最低 22.13。首次安装依赖使用 `npm ci`，已有依赖时在项目目录执行以下命令即可。
 
-### 架构
-- `server/` — Node.js + Express 后端
-  - `/api/ai/analyze` 需求解析
-  - `/api/ai/chat` AI 对话（SSE 流式）
-  - `/api/prices` 价格目录读取/更新
-  - `/api/projects` 方案云端存取
-  - `/api/me` 当前用户
-  - `/api/health` 健康检查
-- 三个可替换适配器目录：
-  - `server/adapters/ai/` — kimi / workbuddy / mock
-  - `server/adapters/db/` — supabase / memory
-  - `server/adapters/auth/` — auth0 / none
-- `src/lib/apiClient.js` — 前端 API 客户端，后端不可用时自动回退到静态演示模式
-- `src/lib/authClient.js` — Auth0 前端适配器（可选）
-
-### 默认演示模式（已验证可用）
-未填任何凭据时：
-- AI = mock（明确标注「演示模式」，不冒充真实 AI）
-- DB = memory（本地 JSON 文件持久化）
-- AUTH = none（游客模式）
-
-启动方式：
-```bash
-npm run server     # 后端 :3001
-npm run dev        # 前端 :3000（需 VITE_API_BASE=http://localhost:3001）
+```sh
+npm start
 ```
 
-## 二、接入你的真实服务（需要你提供凭据）
+打开 [CloudPilot](http://127.0.0.1:3001/)。同一个 Express 进程提供构建产物与 API，无需另开前端端口。默认仅监听本机。关闭终端进程后需要重新启动。开发时使用 `npm run dev`，上线前使用 `npm run build`，已有构建可用 `npm run server` 启动。
 
-复制 `.env.example` 为 `.env`，填入以下值（`.env` 已被 git 忽略，不会泄露到仓库）：
+| 操作 | 命令 |
+| --- | --- |
+| 检查配置、数据库和价格目录 | `npm run preflight` |
+| 在线验证价格、汇率与回退状态，受 60 秒更新间隔限制 | `npm run preflight -- --quotes` |
+| 发送一条虚构需求检测真实模型，可能消耗额度 | `npm run preflight -- --live` |
+| 规则和 HTTP 回归测试，使用临时 SQLite 和本机随机端口 | `npm test` |
+| 查看服务配置状态 | [健康检查](http://127.0.0.1:3001/api/health) |
 
-| 服务 | 需要的凭据 | 用途 |
-|---|---|---|
-| Kimi | API Key | AI 对话与需求解析 |
-| Supabase | URL、anon key、service role key | 方案存储、价格目录 |
-| Auth0 | Domain、Client ID、Audience | 用户登录与身份校验 |
-| 腾讯云服务器 | IP、SSH 登录 | 部署后端与前端 |
-| 域名（可选） | 已备案域名 | HTTPS 访问 |
+## 试用路径
 
-前端还需要一个 `.env.local`（用于 Vite 注入的公开配置）：
+1. **需求诊断**。从业务和痛点开始对话。系统根据已知内容选择下一问，确认现有系统、业务量、市场、自动化边界、预算、当前投入与回报目标。可以一次提供多项或跳过未知项。单说「预算 10000」会追问周期。已知月业务量时可说「每月客服 500 次，选品 80 款，投流分析 20 次」，未说明的项目按月活估算，模拟器中的实测值优先。
+2. **架构确认**。核对业务流程、数据输入、审批和验收指标，查看技术模块和连线。可以说「去掉投流，增加内部知识库，退款需人工审批」，也能切换模块和运行方式。核对遗漏信息后，点击「确认架构，去选型」。
+3. **选型与测算**。先按本方案的报价覆盖情况、市场、预算与月费比较厂商，再调整模型、规格和用量，最后看投入与收益。不同厂商的同类产品单独列出参考预算，不会计入原厂月费和回本。模型单独计费，不保证与云主机同区。方案排序不能代替地域、兼容性、合规和性能核验。
+4. **决策报告**。先查看摘要和架构选型，再核对费用、收益和风险。可打印完整报告，在顶部保存或另存并通过「我的方案」重新打开。切换示例、新建或刷新前请保存。重新加载时按保存的报价和用量结合当前算法重算。如需最新报价，在「厂商对比」应用当前目录再另存。旧版未确认架构的方案需先核对需求和技术路线。
+
+在诊断时可直接说「现有月支出 12000 元，每月工时 160 小时，迁移后保留支出 1500 元，迁移费 8000 元，AI 接入费 3000 元，希望 12 个月内回本」。系统将其带入测算，按公司合计与按模块明细分开保存，互不相加。迁移费与接入费未填时暂按 0 展示估算，暂不判定回本目标是否达成。缺少基准支出或报价时不判断回本。业务投产比还需试点数据核实增量毛利。
+
+对话文字会发给配置的外部模型。诊断与讨论可能附带需求概要和最近的对话，识别为投入的消息会从后续对话历史中过滤。请使用脱敏内容并核对自动识别的金额、时间和单位。模型不可用时仍能识别部分明确标注的内容并手动修改。
+
+### 独立工具
+
+- 在「厂商对比」勾选两家或更多云厂商，点击「仅对比勾选厂商」。单台价格仅代表所列算力产品，小计按实例数量计算并包含已选模型。另需核对地域、计费周期、套餐、CPU 架构和网络互通。在「AI 模型」搜索并试算输入与输出费用，这里选择的是企业拟采购的模型，顾问模型由后端独立配置。
+- 在「成本模拟器」手输或拖动月活、流量和 AI 系数。重置用量会保留月预算。展开更多设置可填实测并发、流量和 AI 用量，复现账单请将系数设为 1。「单价核对」提供替代产品参考和可选合同价覆盖，清空自填价即可还原。确认免费或费用已包含时才填 0。「费用明细」可查数量和计算规则。
+
+## 工作台、行业实践与试算
+
+- 从任一步点「首页」或「工作台」都能保留现场，点「继续当前方案」可返回原步骤。当前编辑保存在本次页面会话中，刷新前请保存方案。
+- 三个示例均从需求诊断开始。电商演示大促队列和超预算取舍，制造演示厂内保留和知识检索，教育演示口语分钟数与外包成本。用量、工时、留存成本、试点计划均为演示假设。架构为逻辑关系，尤其跨云、跨区域与模型调用需单独核实。
+- 在「成本模拟器」展开附加云服务，可将云盘、备份、日志、队列、邮件、短信包、托管区域与 DNS 请求计入架构和两种投资路径。清空用量可移除，若厂商缺价，可切换至覆盖所需项目的方案或查看逐项替代价。
+- 「行业最佳实践」的案例来自人工整理的厂商原文，建议指标由平台提供。需求自动匹配最多 2 条，手选 1 至 3 条可覆盖自动匹配，清空恢复。行业资讯从 AWS 中国、AWS 机器学习、Cloudflare 中文和 Azure 的公开 RSS 获取标题与原文链接。服务启动后首次访问更新，随后按需每 6 小时更新，手动刷新间隔至少 60 秒。单源失败时沿用进程内上次内容或内置快照。
+
+## 价格的来源和更新
+
+- 目录覆盖阿里云、腾讯云、华为云、火山引擎、百度智能云、AWS、Microsoft Azure、Google Cloud、Oracle Cloud、DigitalOcean、Akamai Cloud (Linode) 和 Vultr 的指定产品。各家覆盖项不同，百度 BCC 目前仅有经济档。云厂商接口和公开页面会随销售地区、账号或计费方式不同而变化，目录不读取私有账单、账号优惠或合同价。
+- 在「价格来源」可核对原币、规格、阶梯、时间与链接。六家国内 AI 厂商直接读取公开页面，其余模型来自 Models.dev，按第三方基础价标识。每百万 Token 成本按输入和输出占比加权。长上下文、推理、缓存、批处理、多模态和商业折扣均需单独核价。美元按 Frankfurter 提供的汇率日期折算。
+- `server/pricing/urls.js` 定义固定来源，`parse.js` 负责规格与单位校验，随包核验价在 `src/data/quotes.json`。腾讯云 COS、部分缓存与负载均衡使用人工核验快照，火山 TOS 为官方文章参考。Google Cloud 页面无法自动读取时保留最近可用价格。阿里云默认按 WAF 3.0 单域名基础防护按量估算，保留高级版作为单独的价格参考。
+- 后端首次访问或距上次查询超过 6 小时时异步刷新，浏览器会轮询结果。点击「刷新报价」会等待请求结束，60 秒内的重复查询合并或返回缓存。某来源超时或校验失败时仍显示该来源上次价格和时间。采集成功时间只表示当时读取了该页面。快照以内容哈希存入 `server/data/quotes/`，备份 SQLite 时需一并备份此目录。已保存的版本不能随意删除。
+- 试用时可载入电商案例，选择腾讯云经济型或 AWS 均衡型，再选 Kimi，检查成本明细与报告。切换到缺价的组合后核对待询项。仅当所列项目均有单价时才展示对应的投资结论。完整估算仍需额外确认数据库存储、带宽、请求、跨区流量、互通、专线、税费、支持服务与合规改造等。
+
+## 理解金额
+
+- 计算实例默认按月活 × 1.5% × 峰值倍数估算并发。经济、均衡、成长型的假设单机容量分别为 150、400、900，向上取整后高可用档再乘 2。需用压测校准。数据库按每 5 万人一个节点估算。按请求计费的网关、防护与缓存共享月请求量假设，每人每月 100 次，可在模拟器修改。按时或按秒计费的算力按每月 730 小时折算。其他用量公式见逐项明细。
+- 只上云方案去掉 AI 需求重新计价，避免误计缓存和向量检索。账单每行只计入一个模块。现有支出填写可比较的月度现金成本，保留支出不含平台已经计算的云账单。基础设施默认全部替换，AI 对应业务默认保留原支出，空白工时沿用前一阶段。
+- 每月现金节省等于现有支出减去云账单及保留支出。首年净节省等于月节省乘 12 再扣一次性投入。回收期按整月向上取整，月节省非正时无法通过现金节省回本。释放工时按时薪折算为产能价值，不增加现金收益。未考虑增长、贴现和新增收入。
+## 数据与配置
+
+默认 SQLite 路径为 `server/data/cloudpilot.sqlite`，可设置 `SQLITE_PATH`。备份时使用 SQLite 备份工具或停服后复制完整数据目录。访客身份由随机 HttpOnly Cookie 维持，数据库保存其摘要。请使用同一个浏览器及主机名访问，清除 Cookie 后无法再以该访客身份找回方案。旧版 `server/data/store.json` 保留原样，因所有访客原先共用一个账户，不自动归到任何新访客名下。
+
+可复制 `.env.example` 为 `.env`。只有需要改变默认服务时才需要配置。切换顾问为 Kimi 时，在服务端 .env 设置以下参数，填入自己的密钥并重启后端。不要把密钥放到 VITE_ 开头的变量中。
+
+```ini
+AI_PROVIDER=kimi
+KIMI_API_KEY=
+KIMI_MODEL=kimi-k2.6
+KIMI_BASE_URL=https://api.moonshot.cn/v1
 ```
-VITE_API_BASE=https://你的域名
-VITE_AUTH0_DOMAIN=你的.auth0域名
-VITE_AUTH0_CLIENT_ID=...
-VITE_AUTH0_AUDIENCE=...
-VITE_AUTH0_REDIRECT_URI=https://你的域名/
-```
 
-填好后先跑自检，确认三项服务都能连通再部署：
-```bash
-npm run preflight
-```
-它会逐项检查 Kimi 是否能解析需求、Supabase 是否能读写表、Auth0 配置是否完整，
-缺哪个凭据会明确报出来。
 
-## 三、数据库初始化
+| 服务 | 配置 |
+| --- | --- |
+| WorkBuddy | 默认使用项目已绑定的公开配置。可同时指定 WORKBUDDY_ENDPOINT 和 WORKBUDDY_PUBLISHABLE_KEY。外部服务授权与额度受该绑定环境影响。 |
+| 本地规则 | 设置 AI_PROVIDER=mock 禁用外部模型入口。 |
+| Kimi | 设置 AI_PROVIDER=kimi、KIMI_API_KEY、KIMI_MODEL，必要时修改 KIMI_BASE_URL。 |
+| Supabase | 运行 supabase/schema.sql，设置 DB_PROVIDER=supabase、SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY。服务端按所有者过滤，密钥仅保存在后端。 |
+| Auth0 | 配置 SPA 与 API Audience，设置 AUTH_PROVIDER=auth0、AUTH0_DOMAIN、AUTH0_AUDIENCE。构建前在 .env.local 设置 VITE_AUTH0_DOMAIN、VITE_AUTH0_CLIENT_ID、VITE_AUTH0_AUDIENCE、VITE_AUTH0_REDIRECT_URI，登记允许的回调和登出地址。使用 Auth0 React SDK 和授权码加 PKCE。ALLOW_GUESTS=true 可保留独立访客空间，默认关闭。 |
+| 部署 | 默认同源。可设置 PORT、HOST 和 FRONTEND_URL。分离部署需在构建前设 VITE_API_BASE，访客 Cookie 推荐同源反向代理。 |
 
-在 Supabase SQL Editor 中执行 `supabase/schema.sql`。它会创建：
-- `projects` 表（存用户方案，按 user_id 隔离）
-- `price_catalog` 表（存带版本的价格快照）
+## API
 
-## 四、Auth0 配置要点
+| 路由 | 功能 |
+| --- | --- |
+| GET /api/health、GET /api/me | 查看适配器和当前访问身份 |
+| POST /api/ai/analyze | 输入 text，返回过滤后的需求字段 |
+| POST /api/ai/chat | 输入 userText，可带 history 和 requirementSummary，SSE 输出 token 及结束事件 |
+| GET /api/quotes | 公开目录、版本、查询时间、更新状态和失败列表 |
+| POST /api/quotes/refresh | 按更新间隔刷新公开目录 |
+| GET /api/prices | 旧版双厂商目录，仅用于兼容旧项目 |
+| PUT /api/prices | 旧版目录，仅管理员，配置 ADMIN_API_KEY 并在 x-api-key 请求头传入。请求体是 GET 响应中的完整 prices 对象。登录模式下还需有效访问令牌。 |
+| POST /api/evaluate | 传入 requirements 和选填的 mode、vendor、overrides、market、investment。market 可含 version、model、inputPct、manual，返回规范化输入和测算结果 |
+| GET、POST /api/projects | 查询列表或保存。保存时传入测算参数及 title，带 id 表示更新，服务端独立重算 |
+| GET、DELETE /api/projects/:id | 载入或删除当前身份下的记录 |
 
-1. 创建 Single Page Application
-2. Allowed Callback URLs: `https://你的域名/`
-3. Allowed Logout URLs: `https://你的域名/`
-4. 创建 API（Audience），用于后端 JWT 校验
-5. 把 Domain / Client ID / Audience 填入环境变量
+使用 HTTP 客户端测试时需保留并回传 Cookie。登录模式用 Authorization Bearer 令牌。前端自填价格属于情景假设，无法修改管理员目录。
 
-## 五、部署到腾讯云
+## 部署边界
 
-`deploy/` 目录已提供：
-- `nginx.conf.example` — 反向代理 + SSE 流式配置
-- `cloudpilot.service` — systemd 服务文件
-- `deploy.sh` — 一键拉取、构建、重启脚本
-
-## 六、可更换性说明
-
-| 想换的服务 | 改动范围 |
-|---|---|
-| AI 从 Kimi 换别的 | 新增 `server/adapters/ai/xxx.js`，改 `AI_PROVIDER` |
-| 数据库换供应商 | 新增 `server/adapters/db/xxx.js`，改 `DB_PROVIDER` |
-| 登录换供应商 | 新增 `server/adapters/auth/xxx.js`，改 `AUTH_PROVIDER` |
-| 换部署平台 | 前端是标准 Vite，后端是标准 Node.js，无平台绑定 |
-
-核心业务代码（`src/lib/engine.js`、`src/pages/`、`src/components/`）完全不依赖任何具体供应商。
+本地单机 Demo 已包含完整前后端。GitHub Pages 仅能托管静态资源，独立使用时不支持数据库、后端复核与模型接口。deploy 目录为部署模板。对外发布前需配置 HTTPS、访问控制、持久卷或云数据库、模型调用配额、备份和日志策略，验证第三方账号和数据使用权限。请勿将 .env、数据库或用户数据发布到静态目录。

@@ -5,10 +5,10 @@ import { LAYERS } from '../lib/catalog.js'
 const LAYER_COLORS = Object.fromEntries(LAYERS.map((l) => [l.key, l.color]))
 const LAYER_LABELS = Object.fromEntries(LAYERS.map((l) => [l.key, l.label]))
 
-export function CostDonut({ byLayer, total, height = 240 }) {
+export function CostDonut({ partial, byLayer, total, height = 240 }) {
   const data = Object.entries(byLayer || {})
     .filter(([, v]) => v > 0)
-    .map(([key, value]) => ({ name: LAYER_LABELS[key] || key, value: Math.round(value), color: LAYER_COLORS[key] || '#94a3b8' }))
+    .map(([key, value]) => ({ name: LAYER_LABELS[key] || key, value, color: LAYER_COLORS[key] || '#94a3b8' }))
 
   if (!data.length) return <div className="chart-empty">暂无成本数据</div>
 
@@ -17,7 +17,7 @@ export function CostDonut({ byLayer, total, height = 240 }) {
       <div className="donut-chart" style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
-            <Pie data={data} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="88%"
+            <Pie isAnimationActive={false} data={data} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="88%"
               paddingAngle={3} stroke="none" cornerRadius={4}>
               {data.map((d) => <Cell key={d.name} fill={d.color} />)}
             </Pie>
@@ -25,8 +25,8 @@ export function CostDonut({ byLayer, total, height = 240 }) {
           </PieChart>
         </ResponsiveContainer>
         <div className="donut-center">
-          <span>月度合计</span>
-          <strong>¥{Math.round(total || 0).toLocaleString('zh-CN')}</strong>
+          <span>{partial?'月度小计':'月度合计'}</span>
+          <strong>¥{(total||0).toLocaleString('zh-CN')}</strong>
         </div>
       </div>
       <div className="donut-legend">
@@ -70,7 +70,7 @@ export function ModeCompareBar({ data, height = 230 }) {
 export function CostBars({ lines, height = 260 }) {
   const data = [...lines].sort((a, b) => b.amount - a.amount).slice(0, 7).map((l) => ({
     name: l.name.length > 12 ? `${l.name.slice(0, 11)}…` : l.name,
-    value: Math.round(l.amount),
+    value: l.amount,
   }))
   return (
     <div className="bar-chart" style={{ height }}>

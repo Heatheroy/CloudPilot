@@ -6,7 +6,7 @@ echo "==> 拉取最新代码"
 git pull origin main
 
 echo "==> 安装依赖"
-npm ci --omit=dev
+npm ci --include=dev
 
 echo "==> 构建前端"
 npm run build
@@ -19,6 +19,6 @@ sudo nginx -t && sudo systemctl reload nginx
 
 echo "==> 健康检查"
 sleep 2
-curl -s http://127.0.0.1:3001/api/health
+curl -fsS http://127.0.0.1:3001/api/health
 echo
 echo "部署完成"
